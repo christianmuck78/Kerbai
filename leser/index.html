@@ -1090,15 +1090,21 @@ function leitwegOk(s){ s = String(s||'').trim(); const m = s.match(/^(\d{2,12})(
 
 /* ---------- PDF lesen (lokal) ---------- */
 function loadScript(src){ return new Promise((res,rej)=>{ const s=document.createElement('script'); s.src=src; s.onload=res; s.onerror=rej; document.head.appendChild(s); }); }
+if (/[?&]selftest\b/.test(location.search)) window.__kt = { pdfText: (...a) => pdfText(...a), invLocal: (...a) => invLocal(...a), bankLocal: (...a) => bankLocal(...a), mergeInv: (...a) => mergeInv(...a), invFits: (...a) => invFits(...a) };
 async function pdfjs(){ if (!window.pdfjsLib) await loadScript('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js'); pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'; return pdfjsLib; }
 async function pdfLib(){ if (!window.PDFLib) await loadScript('https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js'); return PDFLib; }
 async function pdfText(bytes){
   const lib = await pdfjs(); const pdf = await lib.getDocument({data: bytes.slice()}).promise; const out = [];
   for (let p=1; p<=Math.min(pdf.numPages,4); p++) {
     const tc = await (await pdf.getPage(p)).getTextContent(); const rows = [];
-    for (const it of tc.items) { if (!it.str || !it.str.trim()) continue; const y = Math.round(it.transform[5]), x = it.transform[4];
-      let row = rows.find(r => Math.abs(r.y - y) <= 2); if (!row) rows.push(row = {y, parts:[]}); row.parts.push({x, s:it.str}); }
-    rows.sort((a,b)=>b.y-a.y); out.push(...rows.map(r => r.parts.sort((a,b)=>a.x-b.x).map(q=>q.s).join('  ').replace(/\s{3,}/g,'  ').trim()));
+    for (const it of tc.items) { if (!it.str || !it.str.trim()) continue; const fs = Math.hypot(it.transform[0], it.transform[1]) || 10, y = it.transform[5], x = it.transform[4];
+      let row = rows.find(r => Math.abs(r.y - y) <= Math.max(2, fs * 0.35)); if (!row) rows.push(row = {y, parts:[]}); row.parts.push({x, w: it.width || 0, fs, s:it.str}); }
+    rows.sort((a,b)=>b.y-a.y);
+    // Abstand zwischen Textstücken: eng = gleiches Wort (InDesign zerlegt oft in einzelne Buchstaben), mittel = Leerzeichen, weit = neue Spalte
+    out.push(...rows.map(r => { const ps = r.parts.sort((a,b)=>a.x-b.x); let t = '';
+      ps.forEach((q, i) => { if (!i) { t = q.s; return; } const pr = ps[i-1], gap = q.x - (pr.x + pr.w), f = Math.max(pr.fs, q.fs);
+        const sep = !pr.w ? '  ' : gap > f * 1.2 ? '  ' : (gap > f * 0.12 && !/\s$/.test(t) && !/^\s/.test(q.s)) ? ' ' : ''; t += sep + q.s; });
+      return t.replace(/\s{3,}/g,'  ').trim(); }));
     if (p < pdf.numPages) out.push('--- Seitenumbruch ---');
   }
   return { text: out.join('\n'), pages: pdf.numPages };
@@ -1153,6 +1159,75 @@ function fromClaude(j, local){
     leitweg:String(k.leitweg_id||'').trim(), pos, rabatt:num(s.rabatt_prozent)||0, rabattText:String(s.rabatt_text||''), pdfNetto:r2(num(s.netto)), pdfUst19:r2(num(s.ust_19)), pdfUst7:r2(num(s.ust_7)), pdfBrutto:r2(num(s.brutto)),
     steuerhinweis:String(j.steuerhinweis||''), klein:!!j.kleinunternehmer_hinweis, absender:j.absender||{}, unsicher:String(j.unsicher||''), ibanLocal: local.iban, bicLocal: local.bic };
 }
+
+/* Lokaler Rechnungsleser: läuft ohne Claude auf dem Gerät und füllt Lücken in Claudes Antwort */
+function invLocal(text){
+  const T = String(text||''), L = T.split('\n').map(x=>x.trim()).filter(Boolean);
+  const A = '[−–-]?\\s?\\d{1,3}(?:\\.\\d{3})*,\\d{2}|[−–-]?\\s?\\d+,\\d{2}';
+  const amt = x => { const m = String(x).match(new RegExp('(' + A + ')\\s*(?:€|EUR)?\\s*$')); return m ? num(m[1].replace(/[−–]/,'-').replace(/\s/g,'')) : null; };
+  const toIso = (d,m,y) => { y = +y < 100 ? 2000 + +y : +y; return y && +m && +d ? `${y}-${String(+m).padStart(2,'0')}-${String(+d).padStart(2,'0')}` : ''; };
+  const DT = /(\d{1,2})\.\s?(\d{1,2})\.\s?(\d{4}|\d{2})(?!\d)/;
+  const after = (label, n=40) => { const m = T.match(new RegExp(label + '[\\s:.]*([^\\n]{0,' + n + '})', 'i')); return m ? m[1] : ''; };
+  const dateAfter = label => { const m = after(label).match(DT); return m ? toIso(m[1],m[2],m[3]) : ''; };
+  const o = { absender:{}, kunde:{ land:'DE' }, positionen:[], summen:{} };
+  const nm = T.match(/(?:Rechnungs-?\s?(?:nummer|nr\.?)|Rechnung\s+(?:Nr\.?|Nummer)|Re\.?-?\s?Nr\.?)[\s:.#]*([A-Z0-9][A-Z0-9\-\/_.]*\d[A-Z0-9\-\/_]*)/i); if (nm) o.rechnungsnummer = nm[1].replace(/[.]$/,'');
+  o.datum = dateAfter('Rechnungsdatum') || dateAfter('(?:^|\\s)Datum') || (T.match(DT) ? toIso(...T.match(DT).slice(1)) : '');
+  const ls = after('Leistungs(?:zeitraum|datum|zeit)', 50);
+  if (/entspricht\s+(?:dem\s+)?Rechnungsdatum/i.test(ls) || /Leistungs(?:datum|zeitraum)\s+(?:entspricht|=)/i.test(T)) o.leistung_von = o.leistung_bis = o.datum;
+  else { const tk = [...ls.matchAll(/(\d{1,2})\.(?:\s?(\d{1,2})\.)?(?:\s?(\d{4}|\d{2})(?!\d))?/g)].slice(0,2);
+    if (tk.length) { const last = tk[tk.length-1]; if (last[2] && last[3]) { o.leistung_bis = toIso(last[1], last[2], last[3]); const f = tk[0]; o.leistung_von = tk.length > 1 ? toIso(f[1], f[2]||last[2], f[3]||last[3]) : o.leistung_bis; } } }
+  o.faellig = dateAfter('(?:Zahlbar|fällig)\\s+(?:bis|am|zum)?');
+  const zz = T.match(/(?:innerhalb|binnen)\s+(?:von\s+)?(\d{1,3})\s+Tag/i); if (zz) o.zahlungsziel_tage = +zz[1];
+  const kd = T.match(/Kunden-?\s?(?:nummer|nr\.?)[\s:.]*([A-Z0-9][A-Z0-9\-\/]*)/i); if (kd) o.kunde.kundennummer = kd[1];
+  const st = T.match(/(?:St\.?-?\s?Nr\.?|Steuernummer)[\s:.]*(\d{2,3}\s?\/\s?\d{3,4}\s?\/\s?\d{4,5})/i); if (st) o.absender.steuernummer = st[1].replace(/\s/g,'');
+  const ui = T.match(/USt-?\s?Id(?:Nr|ent)?\.?[\s:.-]*(?:Nr\.?)?[\s:.]*(DE\s?\d{3}\s?\d{3}\s?\d{3})/i); if (ui) o.absender.ustid = ui[1].replace(/\s/g,'');
+  if (/§\s*19\s*UStG/i.test(T)) { o.kleinunternehmer_hinweis = true; o.steuerhinweis = (L.find(x=>/§\s*19/.test(x))||'').slice(0,200); }
+  else { const sh = L.find(x => /steuerfrei|§\s*4\s*Nr|Reverse.Charge|Steuerschuldnerschaft/i.test(x)); if (sh) o.steuerhinweis = sh.slice(0,200); }
+  // Summen: jeweils die letzte passende Zeile
+  const lastAmt = re => { for (let i = L.length-1; i >= 0; i--) if (re.test(L[i])) { const a = amt(L[i]); if (a != null) return a; } return 0; };
+  o.summen.netto = lastAmt(/Summe\s+netto|Netto\s?(?:summe|betrag)|Gesamt\s?netto|Zwischensumme|^netto\b/i);
+  o.summen.ust_19 = lastAmt(/(?:USt|Umsatzsteuer|MwSt|Mehrwertsteuer)\.?[^\n]*19\s?%/i);
+  o.summen.ust_7 = lastAmt(/(?:USt|Umsatzsteuer|MwSt|Mehrwertsteuer)\.?[^\n]*\b7\s?%/i);
+  o.summen.brutto = lastAmt(/Rechnungsbetrag|Gesamtbetrag|Gesamtsumme|Endbetrag|Brutto|zu zahlen|^Gesamt\b|^Summe\b(?!\s+netto)/i);
+  // Kunde: zuerst im Kundenstamm suchen (Name steht im Text)
+  const fl = x => String(x||'').toUpperCase().replace(/[^A-Z0-9ÄÖÜ]/g,''), TF = fl(T), own = fl(P().firma);
+  const kk = K().filter(k => fl(k.name).length >= 4 && TF.includes(fl(k.name)) && fl(k.name) !== own).sort((a,b)=>fl(b.name).length - fl(a.name).length)[0];
+  if (kk) Object.assign(o.kunde, { name:kk.name, zusatz:kk.zusatz||'', strasse:kk.strasse||'', plz:kk.plz||'', ort:kk.ort||'', land:kk.land||'DE', ustid:kk.ustid||'', kundennummer:o.kunde.kundennummer || kk.kdnr || '' });
+  else { const col = x => x.split(/\s{2,}/)[0];
+    const iP = L.findIndex(x => !/[·|]/.test(x) && /^(?:D-)?\d{5}\s+\S/.test(col(x)) && !(P().plz && col(x).startsWith(P().plz)));
+    if (iP > 0) { const pm = col(L[iP]).match(/^(?:D-)?(\d{5})\s+(.+)$/); o.kunde.plz = pm[1]; o.kunde.ort = pm[2].trim();
+      const up = []; for (let i = iP-1; i >= 0 && up.length < 3; i--) { const c = col(L[i]); if (/[·|]/.test(L[i]) || !c) break; up.unshift(c); }
+      if (up.length && /\d/.test(up[up.length-1])) o.kunde.strasse = up.pop();
+      if (up.length) { o.kunde.name = up.length > 1 && /^(z\.?\s?Hd|Herr|Frau|Abt|Buchhaltung)/i.test(up[up.length-1]) ? up[0] : up[0]; if (up.length > 1) o.kunde.zusatz = up.slice(1).join(', '); } } }
+  // Positionen zwischen Tabellenkopf und Summenblock
+  const iH = L.findIndex(x => /\b(Menge|Anzahl|Std\.?|Einzelpreis|E-Preis|Einheit)\b.*\b(Preis|Betrag|Summe|Gesamt)\b|^(Pos\.?|Beschreibung|Leistung|Bezeichnung|Artikel)\b.*(Betrag|Preis|Summe|Gesamt)/i);
+  let iE = L.findIndex((x,i) => i > iH && /Summe\s+netto|Netto\s?(?:summe|betrag)|Zwischensumme|Gesamt\s?netto|^netto\b|^Summe\b|Umsatzsteuer|USt\.?\s|MwSt/i.test(x)); if (iE < 0) iE = L.length;
+  const UNIT = [[/^(Std|Stunden?|h)\.?$/i,'HUR'],[/^(Tage?|Tg)\.?$/i,'DAY'],[/^(Monate?|Mon|Mt)\.?$/i,'MON'],[/^(pauschal|psch|pausch)\.?$/i,'LS'],[/^(Stk|Stück|St|x)\.?$/i,'C62']];
+  let grp = '', disc = null;
+  if (iH >= 0) for (let i = iH + 1; i < iE; i++) { const line = L[i]; const cols = line.split(/\s{2,}/).map(x=>x.trim()).filter(Boolean);
+    const isA = c => new RegExp('^(' + A + ')\\s*(?:€|EUR)?$').test(c), amts = cols.filter(isA).map(c => num(c.replace(/[−–]/,'-').replace(/\s/g,'')));
+    if (!amts.length) { if (/\b(Menge|Einzelpreis|Betrag|Anzahl)\b/i.test(line)) continue; if (/^(Rechnung|Gutschrift|Angebot)$/i.test(line)) continue; if (!/\d{2,}/.test(line) && line.length < 60) grp = line.replace(/:$/,''); else if (o.positionen.length && !/^\d/.test(line)) o.positionen[o.positionen.length-1].text += ' ' + line; continue; }
+    let rest = cols.filter(c => !isA(c)), menge = 1, einheit = 'C62';
+    for (let j = rest.length - 1; j >= 1; j--) { const qm = rest[j].match(/^(\d+(?:,\d+)?)\s*([A-Za-zäöü.]+)?$/); if (qm) { menge = num(qm[1]); const u = UNIT.find(([re]) => re.test(qm[2]||'')); if (u) einheit = u[1]; rest.splice(j,1); break; } }
+    let text = rest.join(' ').replace(/^\d{1,3}[.)]?\s+(?=\D)/, '');
+    if (amts.length === 1 && amts[0] < 0 && /rabatt|nachlass|skonto|abzüglich/i.test(text)) { disc = { text, betrag: amts[0], pct: num((text.match(/(\d+(?:,\d+)?)\s?%/)||[])[1]) }; continue; }
+    let rab = 0; const rm = text.match(/\(?\s*(?:abzgl\.?|abzüglich|inkl\.?)?\s*(\d+(?:,\d+)?)\s?%\s*(?:Rabatt|Nachlass)\s*\)?/i); if (rm) { rab = num(rm[1]); text = text.replace(rm[0], '').trim(); }
+    const betrag = amts[amts.length-1], preis = amts.length > 1 ? amts[amts.length-2] : r2(betrag / (menge||1));
+    if (!text) continue;
+    o.positionen.push({ gruppe:grp, text, menge, einheit, einzelpreis_netto:preis, rabatt_prozent:rab, betrag_netto:betrag, satz: o.kleinunternehmer_hinweis ? 0 : (o.summen.ust_7 && !o.summen.ust_19 ? 7 : 19) }); }
+  if (disc) { o.summen.rabatt_prozent = disc.pct; o.summen.rabatt_text = disc.text.replace(/\s*\d+(?:,\d+)?\s?%.*$/,'').trim() || 'Rabatt'; }
+  o.waehrung = 'EUR'; return o;
+}
+// Positionen gegen die Nettosumme prüfen: passt die Rechnung in sich?
+function invFits(j){ const p = j.positionen || [], n = num((j.summen||{}).netto); if (!p.length) return false; if (!n) return true;
+  const sum = p.reduce((a,x)=>a+num(x.betrag_netto),0), rb = num((j.summen||{}).rabatt_prozent); return Math.abs(r2(sum * (1 - rb/100)) - n) < 0.02 || Math.abs(r2(sum) - n) < 0.02; }
+function mergeInv(j, l){ if (!j) return l; const o = { ...j };
+  for (const k of ['rechnungsnummer','datum','leistung_von','leistung_bis','faellig','zahlungsziel_tage','steuerhinweis','kleinunternehmer_hinweis']) if (!o[k]) o[k] = l[k];
+  for (const k of ['kunde','absender','summen']) { o[k] = { ...(l[k]||{}) }; for (const [f,v] of Object.entries(j[k]||{})) if (v !== '' && v != null && v !== 0) o[k][f] = v; }
+  const jl = l.kunde || {}; if (jl.name && K().some(x => x.name === jl.name) && !K().some(x => kNorm(x.name) === kNorm(o.kunde.name))) for (const f of ['name','zusatz','strasse','plz','ort']) if (jl[f]) o.kunde[f] = jl[f];
+  if (!invFits(o) && invFits({ ...o, positionen:l.positionen })) { o.positionen = l.positionen; o._lokalePos = true; }
+  else if (!(o.positionen||[]).length) o.positionen = l.positionen;
+  return o; }
 
 /* ---------- Rechnung aus PDF ---------- */
 const lineBase = p => r2(num(p.menge) * num(p.preis));
@@ -1223,8 +1298,10 @@ async function handleInvoicePdf(file){
   catch(e){ return openDlg(`<header><h2>PDF nicht lesbar</h2><button class="btn ghost" data-close>Schließen</button></header><p>Die Datei ließ sich nicht öffnen. Ist sie verschlüsselt oder beschädigt?</p>`); }
   if (t.text.replace(/\s/g,'').length < 60) return openDlg(`<header><h2>Kein Text im PDF</h2><button class="btn ghost" data-close>Schließen</button></header><p>Dieses PDF enthält keinen auslesbaren Text, zum Beispiel weil die Schrift in Pfade umgewandelt wurde. Bitte in InDesign ohne „Text in Pfade umwandeln“ exportieren und neu hochladen.</p>`);
   const local = bankLocal(t.text);
-  let j = null, msg = '';
-  try { j = await readInvoiceWithClaude(local.red); } catch(e){ const er = aiErr(e); msg = er.text + ' Bitte die Angaben von Hand eintragen. (Fehlercode: ' + er.code + ')'; }
+  let j = null, msg = ''; const loc = invLocal(local.red);
+  try { j = await readInvoiceWithClaude(local.red); if (j && !invFits(mergeInv(j, loc)) && !invFits(loc)) { const j2 = await readInvoiceWithClaude(local.red + '\n\nHinweis: Ein erster Versuch ergab Positionen, deren Summe nicht zur Nettosumme passt. Bitte jede Zeile der Leistungstabelle genau prüfen.').catch(()=>null); if (j2 && invFits(mergeInv(j2, loc))) j = j2; } }
+  catch(e){ const er = aiErr(e); msg = er.text + ' Die App hat die Rechnung deshalb auf dem Gerät gelesen. Bitte die Angaben prüfen. (Fehlercode: ' + er.code + ')'; }
+  j = mergeInv(j, loc);
   const r = Object.assign({ id:'', quelle:'pdf', pdfName:file.name, bezahltAm:'', weg:'' }, fromClaude(j||{}, local));
   const k = kFind(r.kunde, r.kUstid); if (k) { r.kundeId = k.id; r.behoerde = !!k.behoerde; if (!r.leitweg) r.leitweg = k.leitweg||''; }
   if (r.leitweg) r.behoerde = true;
