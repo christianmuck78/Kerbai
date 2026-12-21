@@ -139,7 +139,7 @@ label.btn{cursor:pointer}
 
 <input type="file" id="fCam" accept="image/*" capture="environment" hidden>
 <input type="file" id="fUp" accept="image/*,application/pdf" multiple hidden>
-<input type="file" id="fRe" accept="application/pdf" hidden>
+<input type="file" id="fRe" accept="image/*,application/pdf" multiple hidden>
 <input type="file" id="fVl" accept="application/pdf" multiple hidden>
 <input type="file" id="fFont" accept=".otf,.ttf,font/otf,font/ttf" hidden>
 <input type="file" id="fRestore" accept="application/json,.json" hidden>
@@ -1156,7 +1156,7 @@ function openPruefung(r, msg=''){
     <td><input class="e_p" inputmode="decimal" value="${de2(p.preis)}" aria-label="Einzelpreis netto" style="width:100px"></td><td><input class="e_r" inputmode="decimal" value="${num(p.rabatt)?de2(p.rabatt).replace(/,00$/,''):''}" aria-label="Rabatt in Prozent" placeholder="–" style="width:64px"></td>
     <td><select class="e_s" aria-label="Steuersatz">${[19,7,0].map(s=>`<option value="${s}"${num(p.satz)===s?' selected':''}>${s} %</option>`).join('')}</select></td><td class="n">${eur(lineNet(p))}</td></tr>`).join('');
   const ready = !c.E.length;
-  openDlg(`<header><h2>${r.id?'Rechnung '+esc(r.nummer):'Rechnung prüfen'}</h2><button class="btn ghost" data-close>Schließen</button></header>
+  openDlg(`<header><h2>${r.id?'Rechnung '+esc(r.nummer):'Rechnung prüfen'}</h2><button class="btn ghost" data-close>Schließen</button></header>${!r.id && UI.curInvFile ? `<p class="note">Als deine eigene Rechnung erkannt. Falsch? <button type="button" class="btn ghost sm" data-act="asbeleg">Ist ein fremder Beleg</button></p>` : ''}${r.id && RQ.length ? `<div class="sig s-y"><div class="dot" aria-hidden="true">●</div><div style="flex:1"><b style="font-size:15px">Noch ${RQ.length} hochgeladene Rechnung(en) zu prüfen</b></div><button class="btn sm" data-act="renext">Nächste Rechnung</button></div>` : ''}
     ${msg?`<div class="warn">${esc(msg)}</div>`:''}
     ${locked?`<div class="sig s-g"><div><b style="font-size:15px">✓ E-Rechnung erstellt am ${dDE(r.zugferdAm)}</b><small>Die Angaben sind jetzt gesperrt. Für Änderungen schreibst du eine Korrektur- oder Stornorechnung.</small></div></div>`:''}
     <div class="sig ${ready?'s-g':'s-r'}" style="flex-wrap:wrap"><div style="flex:1 1 240px"><b style="font-size:15px">${ready?'✓ Bereit für die E-Rechnung':`▲ ${c.E.length} ${c.E.length===1?'Punkt muss':'Punkte müssen'} geklärt werden`}</b><small>${ready?(c.W.length?`${c.W.length} Hinweis${c.W.length===1?'':'e'} beachten.`:'Alle Prüfungen bestanden.'):'Korrigiere die Rechnung in InDesign und lade sie neu hoch, oder passe den Kundenstamm an.'}</small></div></div>
@@ -1348,7 +1348,7 @@ async function eSave(){
   if (!r.nummer) return toast('Bitte die Rechnungsnummer eintragen.');
   if (isNew) { if (!pendingPdf) return toast('Das PDF fehlt. Bitte neu hochladen.'); r.id = uid(); setTimeout(learnKatalog, 0); await putImg('pdf_'+r.id, b64(pendingPdf.bytes)); pendingPdf = null; S.rechnungen.push(r); }
   else { const i = S.rechnungen.findIndex(x=>x.id===r.id); if (i>=0) S.rechnungen[i] = r; }
-  save(); render(); openPruefung(r); toast(isNew ? 'Rechnung gespeichert.' : 'Gespeichert.');
+  if (isNew) UI.curInvFile = null; save(); render(); openPruefung(r); toast(isNew ? 'Rechnung gespeichert.' : 'Gespeichert.');
 }
 
 /* ---------- Einstellungen ---------- */
@@ -1836,6 +1836,8 @@ document.addEventListener('click', async e => {
     case 'cam': return $('#fCam').click();
     case 'aitest': return aiTest();
     case 'batchgo': return batchGo();
+    case 'renext': return nextInvoice();
+    case 'asbeleg': { const f = UI.curInvFile; UI.curInvFile = null; pendingPdf = null; closeDlg(); if (f) await handlePhoto(f, 'upload'); return nextInvoice(); }
     case 'sammel': { ST().sammel = !ST().sammel; save(); render(); return toast(ST().sammel ? 'Sammelmodus an: Belege werden erst gesammelt, dann mit „Alle auslesen“ gelesen.' : 'Sammelmodus aus: Jeder Beleg wird sofort gelesen.'); }
     case 'mmenu': { const r = (location.hash||'#uebersicht').slice(1); return openDlg(`<header><h2>${tr('Menü')}</h2><button class="btn ghost" data-close>${tr('Schließen')}</button></header><nav class="mlist">${NAV.map(n=>`<a href="#${n[0]}" data-close${n[0]===r?' aria-current="page"':''}>${ico(n[2],22)}<span>${esc(tr(n[1]))}</span></a>`).join('')}</nav>`); }
     case 'snap': return camSnap();
@@ -1935,7 +1937,7 @@ $('#fVl').addEventListener('change', e => { const fs = [...e.target.files]; e.ta
 $('#fFont').addEventListener('change', async e => { const f = e.target.files[0]; e.target.value=''; if (!f) return; const b = new Uint8Array(await f.arrayBuffer());
   try { const fk = await fontkitLib(); fk.create(b); } catch(err){ return toast('Diese Schriftdatei lässt sich nicht lesen.'); }
   await putImg(tk(UI.fontW==='b'?'font_b':'font_r'), b64(b)); toast(`Schrift „${f.name}“ übernommen.`); if (VL()) { try { const d = S.rechnungen.find(r=>'pdf_'+r.id===VL().baseKey) || (S.vorlageSamples||[]).map(x=>Object.assign({},x.d)).find((x,i)=>'vls_'+S.vorlageSamples[i].id===VL().baseKey); if (d) await putImg(tk('vl_prev'), await previewPdf((await renderFromVorlage(JSON.parse(JSON.stringify(d)))).bytes)); } catch(err){} } openVorlage(); });
-$('#fRe').addEventListener('change', e => { const f = e.target.files[0]; e.target.value=''; if (f) handleInvoicePdf(f); });
+$('#fRe').addEventListener('change', async e => { const fs = [...e.target.files]; e.target.value=''; await handleUploads(fs); });
 /* Langes Drücken auf einen Beleg: Aktionen */
 let lpTimer = null, lpFired = false, lpXY = null;
 function belegMenu(id){ const b = S.belege.find(x=>x.id===id); if (!b) return; try { navigator.vibrate && navigator.vibrate(15); } catch(_){}
@@ -1949,7 +1951,33 @@ document.addEventListener('pointermove', e => { if (lpXY && Math.hypot(e.clientX
 ['pointerup','pointercancel','scroll'].forEach(ev => document.addEventListener(ev, () => { clearTimeout(lpTimer); lpXY = null; }, true));
 document.addEventListener('contextmenu', e => { const it = e.target.closest && e.target.closest('.item[data-be]'); if (!it) return; e.preventDefault(); if (!lpFired) { clearTimeout(lpTimer); lpFired = true; belegMenu(it.dataset.be); } });
 $('#fCam').addEventListener('change', e => { const f = e.target.files[0]; e.target.value=''; if (f) handlePhoto(f, 'scan'); });
-$('#fUp').addEventListener('change', async e => { const fs = [...e.target.files]; e.target.value=''; for (const f of fs) { await handlePhoto(f,'upload'); } });
+/* Upload: eigene Rechnung oder fremder Beleg? Erkennung nur lokal, Stammdaten gehen nicht an Claude */
+const RQ = [];
+const digits = v => String(v||'').replace(/\D/g,'');
+const flat = v => String(v||'').toUpperCase().replace(/[^A-Z0-9ÄÖÜ]/g,'');
+async function classifyFile(f){
+  if (f.type !== 'application/pdf' && !/\.pdf$/i.test(f.name)) return { kind:'beleg', why:'Bild' };
+  let t = ''; try { t = (await pdfText(new Uint8Array(await f.arrayBuffer()))).text; } catch(_){ return { kind:'beleg', why:'PDF ohne lesbaren Text' }; }
+  if (t.replace(/\s/g,'').length < 60) return { kind:'beleg', why:'gescanntes PDF' };
+  const st = digits(P().stnr), us = flat(P().ustid), td = digits(t), tf = flat(t);
+  if (st.length >= 8 && td.includes(st)) return { kind:'rechnung', why:'deine Steuernummer steht drauf' };
+  if (us.length >= 8 && tf.includes(us)) return { kind:'rechnung', why:'deine USt-IdNr. steht drauf' };
+  const fn = flat(P().firma); const kd = K().find(k => flat(k.name).length >= 5 && tf.includes(flat(k.name)));
+  if (fn.length >= 4 && tf.includes(fn) && kd && /rechnung/i.test(t)) return { kind:'rechnung', why:`dein Firmenname und dein Kunde ${kd.name}` };
+  return { kind:'beleg', why:'fremder Absender' };
+}
+async function handleUploads(fs){
+  if (!fs.length) return;
+  if (fs.length > 1 || fs.some(f => /pdf/i.test(f.type) || /\.pdf$/i.test(f.name))) openDlg(`<header><h2>Dateien werden sortiert</h2></header><p><span class="spin"></span> Eigene Rechnung oder fremder Beleg? Die App prüft das auf dem Gerät anhand deiner Steuernummer und USt-IdNr.</p>`);
+  const cls = []; for (const f of fs) cls.push({ f, c: await classifyFile(f) });
+  const re = cls.filter(x => x.c.kind === 'rechnung'), be = cls.filter(x => x.c.kind === 'beleg');
+  if (fs.length > 1) toast(`${fs.length} Dateien: ${be.length} Beleg(e), ${re.length} eigene Rechnung(en).`);
+  for (const x of be) await handlePhoto(x.f, 'upload');
+  RQ.push(...re.map(x => x.f));
+  if (re.length) { if (be.length && !ST().sammel) await new Promise(r => setTimeout(r, 300)); nextInvoice(); } else if (dlg.open && !be.length) closeDlg();
+}
+function nextInvoice(){ const f = RQ.shift(); if (!f) return; UI.curInvFile = f; handleInvoicePdf(f); }
+$('#fUp').addEventListener('change', async e => { const fs = [...e.target.files]; e.target.value=''; await handleUploads(fs); });
 let restoreJson = null;
 $('#fRestore').addEventListener('change', async e => {
   const f = e.target.files[0]; e.target.value=''; if (!f) return;

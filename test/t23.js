@@ -1,0 +1,12 @@
+const { chromium } = require('playwright');
+(async () => { const b = await chromium.launch(); const p = await (await b.newContext({viewport:{width:1100,height:900}})).newPage(); const errs=[]; p.on('pageerror',e=>errs.push(e.message));
+  await p.addInitScript(() => { window.claude = { use: async n => n==='sample' ? Object.assign(async()=>({text:''}),{ limits: async()=>({images:true}), json: async (pr,o) => o&&o.images ? {lesbar:true,haendler:'Beleg',datum:'2026-12-14',positionen:[{satz:19,brutto:23.8}],kategorie:'Porto',betrieblich:'sicher'} : {rechnungsnummer:'RE-X',datum:'2026-12-15',kunde:{name:'Bäckerei Krume GmbH'},absender:{},positionen:[],summen:{}} }) : null }; });
+  await p.route('https://cdnjs.cloudflare.com/**', route => { const u = route.request().url(); const f = u.includes('pdf-lib') ? '../val/pdf-lib-1.17.1/package/dist/pdf-lib.min.js' : u.includes('worker') ? '../val/pdfjs-dist-3.11.174/package/build/pdf.worker.min.js' : '../val/pdfjs-dist-3.11.174/package/build/pdf.min.js'; route.fulfill({path:f, contentType:'application/javascript', headers:{'access-control-allow-origin':'*'}}); });
+  await p.goto('http://localhost:8765/index.html'); await p.waitForTimeout(500); await p.click('[data-act=ttest]'); await p.waitForTimeout(500);
+  await p.evaluate(()=>location.hash='stammdaten'); await p.waitForTimeout(300); console.log('stnr:', await p.inputValue('#p_stnr'), await p.inputValue('#p_ustid'), await p.inputValue('#p_firma'));
+  await p.evaluate(()=>location.hash='belege'); await p.waitForTimeout(300); const n0 = await p.$$eval('#bList .item', a=>a.length);
+  await p.setInputFiles('#fUp', ['fixtures/inv_ok.pdf','fixtures/receipt.jpg','fixtures/fremd.pdf']); await p.waitForTimeout(6000);
+  console.log('toasts', await p.$$eval('.toast', a=>a.map(x=>x.textContent)));
+  console.log('dialog:', (await p.textContent('#dlgBody')).replace(/\s+/g,' ').slice(0,200));
+  await p.click('[data-close]').catch(()=>{}); await p.waitForTimeout(300); console.log('belege', n0, '->', await p.$$eval('#bList .item', a=>a.length), await p.$$eval('#bList .item b', a=>a.map(x=>x.textContent)));
+  console.log(errs); await b.close(); })();
