@@ -1,0 +1,17 @@
+const { chromium } = require('playwright');
+(async () => { const b = await chromium.launch(); const errs=[];
+  const A = await (await b.newContext({viewport:{width:400,height:850}})).newPage(); A.on('pageerror',e=>errs.push(e.message));
+  await A.addInitScript(() => { window.__n=0; window.claude = { use: async x => x==='sample' ? Object.assign(async()=>({text:''}),{ limits: async()=>({images:true}), json: async () => { const n=++window.__n; return {lesbar:true,haendler:'Laden '+n,belegnummer:'N'+n,datum:'2026-12-1'+(n%10),positionen:[{satz:19,brutto:11*n}],kategorie:'Porto',betrieblich:'sicher',drehung:0}; } }) : null }; });
+  await A.goto('http://localhost:8765/app/index.html#belege'); await A.waitForTimeout(600);
+  await A.click('[data-act=sammel]'); await A.setInputFiles('#fUp', ['test/fixtures/beleg.jpg','test/fixtures/receipt.jpg','test/fixtures/a4.jpg']); await A.waitForTimeout(3000);
+  await A.click('.sig [data-act=batchgo]'); await A.waitForTimeout(4000); await A.click('[data-close]').catch(()=>{});
+  const names = async()=> A.$$eval('#bList .item', a=>a.map(x=>x.querySelector('b').textContent));
+  console.log('start', await names(), 'calls', await A.evaluate(()=>window.__n));
+  await A.click('[data-act=selon]'); await (await A.$$('#bList .item'))[0].click(); await (await A.$$('#bList .item'))[1].click();
+  console.log('bar:', (await A.textContent('.selbar')).replace(/\s+/g,' '));
+  await A.click('[data-act=seldel]'); await A.click('[data-act=seldel2]'); await A.waitForTimeout(400);
+  console.log('after del', await names(), await A.$$eval('.toast',a=>a.map(x=>x.textContent)));
+  await A.click('[data-act=selon]'); await A.click('[data-act=selall]'); console.log('all:', (await A.textContent('.selbar')).replace(/\s+/g,' '));
+  await A.click('[data-act=selread]'); await A.waitForTimeout(3000); await A.click('[data-close]').catch(()=>{});
+  console.log('after reread', await names(), 'calls', await A.evaluate(()=>window.__n), 'bar', !!await A.$('.selbar'));
+  await A.click('[data-act=selon]'); await A.screenshot({path:'/tmp/sel.png'}); console.log(errs); await b.close(); })();

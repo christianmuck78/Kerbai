@@ -70,6 +70,7 @@ main{flex:999 1 560px;padding:28px clamp(16px,3vw,40px) 110px;max-width:1200px;d
 .item:hover{border-color:var(--fl)}
 .item{flex-wrap:wrap}.item[data-be]{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}.item .t{flex:1 1 180px;display:flex;flex-direction:column}
 .item .t b{font-weight:600;font-size:15px}.item .t small{font-size:13px;color:var(--soft)}
+.item.selb{border-color:var(--fl);background:#eef5f0}.ck{width:22px;height:22px;flex:0 0 22px;border:2px solid var(--line2);border-radius:6px;display:grid;place-items:center;font-size:14px;font-weight:700;color:#fff}.selb .ck{background:var(--fl);border-color:var(--fl)}.selbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 10px;border:1px solid var(--line2);border-radius:10px;background:var(--bg,#f6f7f5)}
 .item .amt{font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
 .thumb{width:44px;height:56px;border-radius:4px;object-fit:cover;background:var(--line2);flex:none}
 table{width:100%;border-collapse:collapse;font-size:14px}
@@ -587,7 +588,7 @@ function vUebersicht(){
 function taskRow(t,i){ return `<div class="item" style="cursor:default"><span class="chip ${t.c}">${t.k}</span><span class="t"><b>${esc(t.t)}</b><small>${esc(t.s)}</small></span>
   ${t.confirm ? `<button class="btn sm" data-bz="${t.id}" data-v="1">Betrieblich</button><button class="btn sec sm" data-bz="${t.id}" data-v="0">Privat</button>` : t.std ? `<button class="btn sm" data-sbup="${t.std.tid}|${t.std.key}">Beleg hochladen</button><button class="btn sec sm" data-sbno="${t.std.tid}|${t.std.key}">Ohne Beleg</button><button class="btn ghost sm" data-sbskip="${t.std.tid}|${t.std.key}">Überspringen</button>` : `<button class="btn sec sm" data-task="${i}">Öffnen</button>`}${t.dismiss?`<button class="btn ghost sm" data-dismiss="${t.dismiss}">Ist ok</button>`:''}</div>`; }
 function reRow(r){ return `<button type="button" class="item" data-re="${r.id}"><span class="t"><b>${esc(r.nummer)} · ${esc(r.kunde)}</b><small>Rechnung vom ${dDE(r.datum)}</small></span>${r.quelle==='pdf'?(r.zugferdAm?'<span class="chip c-g">✓ E-Rechnung</span>':'<span class="chip c-y">● E-Rechnung offen</span>'):''}${reChip(r)}<span class="amt">${eur(rGross(r))}</span></button>`; }
-function beRow(b){ return `<button type="button" class="item" data-be="${b.id}">${b.quelle==='standard'?'<span class="thumb" aria-hidden="true"></span>':`<img class="thumb" data-img="${b.id}" alt="">`}<span class="t"><b>${esc(b.haendler||'Ohne Namen')}</b><small>${dDE(b.datum)} · ${esc(b.kategorie||'ohne Kategorie')}${b.std?` · Standard: ${esc(SB().find(t=>t.id===b.std)?.name||'')}`:''}${b.quelle==='standard'?' · ohne Beleg':''}</small></span>${chipFor(b)}<span class="amt">${eur(bGross(b))}</span></button>`; }
+function beRow(b){ const sl = UI.sel && UI.sel.has(b.id); return `<button type="button" class="item${sl?' selb':''}" data-be="${b.id}"${UI.sel?` aria-pressed="${sl}"`:''}>${UI.sel?`<span class="ck" aria-hidden="true">${sl?'✓':''}</span>`:''}${b.quelle==='standard'?'<span class="thumb" aria-hidden="true"></span>':`<img class="thumb" data-img="${b.id}" alt="">`}<span class="t"><b>${esc(b.haendler||'Ohne Namen')}</b><small>${dDE(b.datum)} · ${esc(b.kategorie||'ohne Kategorie')}${b.std?` · Standard: ${esc(SB().find(t=>t.id===b.std)?.name||'')}`:''}${b.quelle==='standard'?' · ohne Beleg':''}</small></span>${chipFor(b)}<span class="amt">${eur(bGross(b))}</span></button>`; }
 
 function vVorrat(){
   const T = tasks(); UI._tasks = T;
@@ -595,6 +596,11 @@ function vVorrat(){
     `<div class="card"><p class="note">Ein Zeitraum lässt sich erst sauber abschließen, wenn hier nichts mehr offen ist. Unsichere Einschätzungen landen hier zur Bestätigung.</p>
     <div class="list">${T.map(taskRow).join('') || '<p class="empty">✓ Alles erledigt.</p>'}</div></div>`;
 }
+function selList(){ const f = UI.belegFilter.toLowerCase(); return S.belege.filter(b => !f || [b.haendler,b.kategorie,b.datum].join(' ').toLowerCase().includes(f)); }
+function selBar(){ if (!S.belege.length) return ''; if (!UI.sel) return `<div style="display:flex;justify-content:flex-end"><button type="button" class="btn ghost sm" data-act="selon">Mehrere auswählen</button></div>`;
+  const n = UI.sel.size, all = selList().length && selList().every(b=>UI.sel.has(b.id));
+  return `<div class="selbar"><b style="flex:1 1 100%">${n} ausgewählt</b><button type="button" class="btn ghost sm" data-act="selall">${all?'Keine':'Alle'}</button><button type="button" class="btn sec sm" data-act="selread" ${n?'':'disabled'}>Neu auslesen</button><button type="button" class="btn sm" data-act="seldel" ${n?'':'disabled'} style="${n?'background:var(--red,#b3261e);border-color:var(--red,#b3261e)':''}">Löschen</button><button type="button" class="btn sec sm" data-act="seloff">Fertig</button></div>`; }
+function selRefresh(){ const el = $('#bSel'); if (el) el.innerHTML = selBar(); rerenderList(); }
 function vBelege(){
   const f = UI.belegFilter.toLowerCase();
   const list = S.belege.filter(b => !f || [b.haendler,b.kategorie,b.datum].join(' ').toLowerCase().includes(f)).sort((a,b)=>(b.datum||'').localeCompare(a.datum||''));
@@ -603,6 +609,7 @@ function vBelege(){
         <p class="note">Wiederkehrende Kosten wie Miete, Telefon oder Software-Abos. Die App erinnert, wenn der Beleg des Monats fehlt, ordnet neue Belege automatisch zu und vergleicht den Betrag. Fehlt ein Beleg, lädst du ihn hoch oder buchst ohne Beleg.</p>
         <div class="list">${SB().map(sbRow).join('') || '<p class="empty">Noch keine Standardbelege. Leg einen an, oder öffne einen Beleg und tippe „Als Standardbeleg merken“.</p>'}</div></div>
       <div class="card"><label>Suchen<input id="bSearch" type="search" value="${esc(UI.belegFilter)}" placeholder="Händler, Kategorie oder Datum"></label>
+      <div id="bSel">${selBar()}</div>
       <div class="list" id="bList">${list.map(beRow).join('') || '<p class="empty">Noch keine Belege. Fotografiere einen Beleg oder lade eine Datei hoch.</p>'}</div></div>
       <p class="note">Hinweis: Den Belegeingang per E-Mail-Postfach und aus Dropbox gibt es in diesem Prototyp noch nicht.</p>`;
 }
@@ -804,11 +811,11 @@ async function paketApply(j){
   closeDlg(); toastAct(`${n} Beleg(e) übernommen.${miss ? ` ${miss} nicht gefunden.` : ''}${chk ? ` ${chk} brauchen deine Prüfung.` : ''}`, chk ? 'Zum Arbeitsvorrat' : 'Ansehen', () => { location.hash = chk ? '#vorrat' : '#belege'; });
 }
 let batchRun = false;
-async function batchGo(){
+async function batchGo(nocache){
   if (batchRun) return toast('Die Belege werden schon gelesen.');
   const list = S.belege.filter(x=>x.wartet); if (!list.length) return toast('Keine Belege warten aufs Auslesen.');
   batchRun = true; closeDlg(); let i = 0;
-  try { for (const b of list) { i++; b.wartet = false; toast(`Lese Beleg ${i} von ${list.length} …`); await extract(b, false, true); } }
+  try { for (const b of list) { i++; b.wartet = false; toast(`Lese Beleg ${i} von ${list.length} …`); await extract(b, !!nocache, true); } }
   finally { batchRun = false; }
   const chk = list.filter(b => b.kiMsg || b.betrieblich == null || dupOf(b) || b.needsRescan).length;
   save(); render(); toastAct(`${list.length} Beleg(e) gelesen.${chk ? ` ${chk} brauchen deine Prüfung.` : ''}`, chk ? 'Zum Arbeitsvorrat' : 'Ansehen', () => { location.hash = chk ? '#vorrat' : '#belege'; });
@@ -1863,7 +1870,7 @@ document.addEventListener('click', async e => {
   if (ds.sbskip) { const [tid,key] = ds.sbskip.split('|'); const t = SB().find(x=>x.id===tid); (t.skip ||= {})[key] = true; save(); closeDlg(); render(); return toast('Übersprungen.'); }
   if (ds.re) return openReAny(ds.re);
   if (ds.ku) return openKunde(ds.ku);
-  if (ds.be) { if (lpFired) { lpFired = false; return; } return openBeleg(ds.be); }
+  if (ds.be) { if (lpFired) { lpFired = false; return; } if (UI.sel && e.target.closest('#bList')) { UI.sel.has(ds.be) ? UI.sel.delete(ds.be) : UI.sel.add(ds.be); return selRefresh(); } return openBeleg(ds.be); }
   if (ds.task) { const T = tasks(); const x = T[+ds.task]; if (x && x.go) x.go(); return; }
   if (ds.dismiss) { S.dismissed[ds.dismiss] = true; save(); return render(); }
   if (ds.vst) { const b = S.belege.find(x=>x.id===ds.vst); if (b) { if (document.getElementById('bform')) saveBelegForm(b.id); b.vorsteuer = b.vorsteuer === false; save(); render(); openBeleg(b.id); } return; }
@@ -1895,6 +1902,15 @@ document.addEventListener('click', async e => {
     case 'pdfb': { const b = S.belege.find(x=>x.id===ds.id); saveBelegForm(ds.id); const img = await getImg(b.id); const im = await loadImage(img); return saveFile(fileName(b), jpegPdf(img, im.naturalWidth, im.naturalHeight), 'application/pdf'); }
     case 'delb': openDlg(`<header><h2>Beleg löschen?</h2></header><p>Der Beleg und sein Bild werden aus diesem Browser entfernt.</p><div class="actions"><button class="btn" data-act="delb2" data-id="${ds.id}">Löschen</button><button class="btn sec" data-close>Abbrechen</button></div>`); return;
     case 'nodup': { S.dismissed['dup'+ds.id] = true; save(); render(); return openBeleg(ds.id); }
+    case 'selon': UI.sel = new Set(ds.id ? [ds.id] : []); closeDlg(); return selRefresh();
+    case 'selread': { const L = S.belege.filter(b => UI.sel?.has(b.id) && b.quelle !== 'standard' && !READING.has(b.id)); const skip = (UI.sel?.size||0) - L.length; if (!L.length) return toast('Keiner der ausgewählten Belege hat ein Bild zum Auslesen.');
+      L.forEach(b => { b.wartet = true; delete b.kiMsg; }); UI.sel = null; save(); render(); const hint = skip ? ` ${skip} ohne Bild übersprungen.` : '';
+      if (window.claude) return batchGo(true);
+      return toast(`${L.length} Beleg${L.length===1?'':'e'} warten aufs Auslesen. Tippe oben „Mit Claude auslesen“.${hint}`); }
+    case 'seloff': UI.sel = null; return selRefresh();
+    case 'selall': { const L = selList(); if (L.every(b=>UI.sel.has(b.id))) UI.sel.clear(); else L.forEach(b=>UI.sel.add(b.id)); return selRefresh(); }
+    case 'seldel': { const n = UI.sel?.size; if (!n) return; openDlg(`<header><h2>${n} Beleg${n===1?'':'e'} löschen?</h2></header><p>Die Belege und ihre Bilder werden aus diesem Browser entfernt. Das lässt sich nicht rückgängig machen.</p><div class="actions"><button class="btn" data-act="seldel2" style="background:var(--red,#b3261e);border-color:var(--red,#b3261e)">${n} löschen</button><button class="btn sec" data-close>Abbrechen</button></div>`); return; }
+    case 'seldel2': { const ids = [...(UI.sel||[])]; S.belege = S.belege.filter(x=>!UI.sel.has(x.id)); for (const id of ids) { await delImg(id); try { await delImg('orig_'+id); } catch(_){} } save(); UI.sel = null; closeDlg(); render(); return toast(`${ids.length} Beleg${ids.length===1?'':'e'} gelöscht.`); }
     case 'delb2': S.belege = S.belege.filter(x=>x.id!==ds.id); await delImg(ds.id); save(); closeDlg(); return render();
     case 'newre': return openRechnung('');
     case 'upre': return $('#fRe').click();
@@ -1984,8 +2000,9 @@ function belegMenu(id){ const b = S.belege.find(x=>x.id===id); if (!b) return; t
   openDlg(`<header><h2>${esc(b.haendler||'Beleg ohne Namen')}</h2><button class="btn ghost" data-close>Schließen</button></header><p class="note">${dDE(b.datum)} · ${eur(bGross(b))}</p>
     <div class="list" style="gap:8px"><button class="btn" data-act="bpdf" data-id="${b.id}">${ico('M12 3v12M7 10l5 5 5-5M4 21h16')}Als PDF herunterladen</button>
     <button class="btn sec" data-be="${b.id}">Öffnen und bearbeiten</button>
+    <button class="btn sec" data-act="selon" data-id="${b.id}">Mehrere auswählen</button>
     <button class="btn sec" data-act="delb" data-id="${b.id}" style="color:var(--red,#b3261e)">Löschen</button></div>`); }
-document.addEventListener('pointerdown', e => { lpFired = false; const it = e.target.closest && e.target.closest('.item[data-be]'); if (!it) return; lpXY = [e.clientX, e.clientY]; clearTimeout(lpTimer);
+document.addEventListener('pointerdown', e => { lpFired = false; const it = e.target.closest && e.target.closest('.item[data-be]'); if (!it || UI.sel) return; lpXY = [e.clientX, e.clientY]; clearTimeout(lpTimer);
   lpTimer = setTimeout(() => { lpFired = true; belegMenu(it.dataset.be); }, 550); });
 document.addEventListener('pointermove', e => { if (lpXY && Math.hypot(e.clientX-lpXY[0], e.clientY-lpXY[1]) > 10) { clearTimeout(lpTimer); lpXY = null; } });
 ['pointerup','pointercancel','scroll'].forEach(ev => document.addEventListener(ev, () => { clearTimeout(lpTimer); lpXY = null; }, true));
