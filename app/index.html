@@ -122,6 +122,7 @@ label.btn{cursor:pointer}
  .pos{grid-template-columns:minmax(0,1fr) 90px 44px}
 }
 @media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-top:1px solid var(--line2)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut)}.stack td:empty{display:none}}
+body.leser .side,body.leser .tabbar,body.leser .mmenu{display:none!important}body.leser .app{display:block}body.leser #view{max-width:720px;margin:0 auto;padding:16px 16px 40px}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -771,9 +772,18 @@ async function acceptPhoto(){
       <div class="actions"><button class="btn" data-act="cam">${ico(CAM)}Nächsten Beleg scannen</button><button class="btn sec" data-act="batchgo">Scan fertig – alle auslesen</button></div>`); }
   save(); closeDlg(); extract(b);
 }
-const ARTEFAKT_URL = 'https://claude.ai/artifact/Bi14dBLQn4aDoRA4nwAkUg';
+const ARTEFAKT_URL = 'https://claude.ai/artifact/JcBCJkbKR6N2XFmy2WxkJX';
+const LESER = !!window.KONTOR_LESER; let LESER_OUT = null;
+function vLeser(){
+  const head = `<div class="card"><h1 style="margin:0;font-size:22px">Kontor · Belege auslesen</h1><p class="note" style="margin:0">Dieser Belegleser macht nur eins: Er liest ein Belegpaket aus der Kontor-App mit Claude aus und gibt dir eine Ergebnisdatei zurück. Es wird hier nichts gespeichert. Stammdaten und Kunden kommen gar nicht erst hierher.</p></div>`;
+  if (!window.claude) return head + `<div class="sig s-y"><div class="dot" aria-hidden="true">●</div><div><b>Hier gibt es kein Claude</b><small>Öffne den Belegleser in der Claude-App oder auf claude.ai.</small></div></div>`;
+  const res = LESER_OUT ? `<div class="card"><div class="head"><h2>Ergebnis · ${LESER_OUT.filter(x=>!x.f.kiMsg).length} von ${LESER_OUT.length} gelesen</h2><button class="btn sec sm" data-act="leserSave">Ergebnis nochmal speichern</button></div>
+      <div class="list">${LESER_OUT.map(x=>`<div class="item" style="cursor:default">${x.img?`<img class="thumb" src="${x.img}" alt="">`:''}<span class="t"><b>${esc(x.f.haendler||'Ohne Namen')}</b><small>${x.f.datum?dDE(x.f.datum):'ohne Datum'}${x.f.kategorie?' · '+esc(x.f.kategorie):''}</small></span>${x.f.kiMsg?'<span class="chip c-r">▲ nicht gelesen</span>':x.f.needsRescan?'<span class="chip c-y">● unscharf</span>':'<span class="chip c-g">✓ gelesen</span>'}<span class="amt">${eur((x.f.pos||[]).reduce((a,p)=>a+(+p.brutto||0),0))}</span></div>`).join('')}</div>
+      <p class="note">Geh jetzt zurück zur Kontor-App und tippe bei den Belegen auf „Ergebnis übernehmen“.</p></div>` : '';
+  return head + `<div class="card"><ol style="padding-left:20px;margin:0;display:grid;gap:6px;font-size:15px"><li>In der Kontor-App „Mit Claude auslesen“ tippen. Das speichert die Paketdatei.</li><li>Hier die Paketdatei wählen. Claude liest alle Belege nacheinander.</li><li>Die Ergebnisdatei landet in deinen Downloads. In der Kontor-App „Ergebnis übernehmen“ tippen.</li></ol>
+    <div class="actions"><button class="btn" data-act="paketread">Paketdatei wählen</button></div></div>` + res; }
 function waitBox(){ const n = S.belege.filter(x=>x.wartet).length; if (!n) return '';
-  if (!window.claude) return `<div class="sig s-y" style="flex-wrap:wrap"><div class="dot" aria-hidden="true">●</div><div style="flex:1 1 220px"><b style="font-size:15px">${n} Beleg(e) warten aufs Auslesen</b><small>Hier gibt es kein Claude. 1. „Mit Claude auslesen“ speichert ein Paket und öffnet die Claude-App. 2. Dort „Paket auslesen“. 3. Hier „Ergebnis übernehmen“.</small></div><div class="actions"><button class="btn sm" data-act="paketout">Mit Claude auslesen</button><button class="btn sec sm" data-act="paketin">Ergebnis übernehmen</button><button class="btn ghost sm" data-act="batchgo">Auf dem Gerät lesen</button></div></div>`;
+  if (!window.claude) return `<div class="sig s-y" style="flex-wrap:wrap"><div class="dot" aria-hidden="true">●</div><div style="flex:1 1 220px"><b style="font-size:15px">${n} Beleg(e) warten aufs Auslesen</b><small>Hier gibt es kein Claude. 1. „Mit Claude auslesen“ speichert ein Paket. 2. Im Belegleser in Claude die Paketdatei wählen. 3. Hier „Ergebnis übernehmen“.</small></div><div class="actions"><button class="btn sm" data-act="paketout">Mit Claude auslesen</button><button class="btn sec sm" data-act="paketin">Ergebnis übernehmen</button><button class="btn ghost sm" data-act="batchgo">Auf dem Gerät lesen</button></div></div>`;
   return `<div class="sig s-y" style="flex-wrap:wrap"><div class="dot" aria-hidden="true">●</div><div style="flex:1 1 200px"><b style="font-size:15px">${n} Beleg(e) warten aufs Auslesen</b><small>Gesammelt im Sammelmodus. Claude liest sie nacheinander im Hintergrund.</small></div><div class="actions"><button class="btn sm" data-act="batchgo">Jetzt alle auslesen</button></div></div>`; }
 /* Übergabe GitHub-Seite ↔ Claude-Artefakt per Paketdatei */
 async function paketOut(){
@@ -782,8 +792,8 @@ async function paketOut(){
   const ok = await saveFile(`Kontor-Paket_${today()}.json`, JSON.stringify({ app:'kontor-paket', v:1, created:new Date().toISOString(), items }), 'application/json');
   if (!ok) return;
   openDlg(`<header><h2>Paket gespeichert</h2><button class="btn ghost" data-close>Schließen</button></header><p>${items.length} Beleg(e) liegen in der Datei <b>Kontor-Paket_${today()}.json</b> (in deinen Downloads).</p>
-    <ol class="steps" style="padding-left:18px"><li>Öffne die Kontor-App in Claude und tippe unter Belege auf <b>„Paket auslesen“</b>. Wähle die Paketdatei.</li><li>Claude liest alle Belege und speichert eine <b>Ergebnisdatei</b>.</li><li>Komm hierher zurück und tippe <b>„Ergebnis übernehmen“</b>.</li></ol>
-    <div class="actions"><a class="btn" href="${ARTEFAKT_URL}" target="_blank" rel="noopener">Kontor in Claude öffnen</a><button class="btn sec" data-act="paketin">Ergebnis übernehmen</button></div>`);
+    <ol class="steps" style="padding-left:18px"><li>Öffne den Belegleser in Claude und tippe <b>„Paketdatei wählen“</b>.</li><li>Claude liest alle Belege und speichert eine <b>Ergebnisdatei</b>.</li><li>Komm hierher zurück und tippe <b>„Ergebnis übernehmen“</b>.</li></ol>
+    <div class="actions"><a class="btn" href="${ARTEFAKT_URL}" target="_blank" rel="noopener">Belegleser in Claude öffnen</a><button class="btn sec" data-act="paketin">Ergebnis übernehmen</button></div>`);
 }
 async function paketRead(file){
   let j; try { j = JSON.parse(await file.text()); } catch(_){ return toast('Die Datei ist kein Kontor-Paket.'); }
@@ -799,9 +809,10 @@ async function paketRead(file){
     const f = {}; for (const k of ['haendler','belegnr','datum','pos','kategorie','begruendung','betrieblich','grundBetrieb','vorsteuer','hinweise','needsRescan','ki','kiWeg','kiMsg','kiLog','w','h']) if (b[k] !== undefined) f[k] = b[k];
     out.push({ id: it.id, img: await getImg(b.id), f }); await delImg(b.id); delete ORIG[b.id];
   }
-  const ok = await saveFile(`Kontor-Ergebnis_${today()}.json`, JSON.stringify({ app:'kontor-ergebnis', v:1, created:new Date().toISOString(), items: out }), 'application/json');
+  if (LESER) LESER_OUT = out;
+  const ok = await saveFile(`Kontor-Ergebnis_${today()}.json`, JSON.stringify({ app:'kontor-ergebnis', v:1, created:new Date().toISOString(), items: out }), 'application/json'); if (LESER) render();
   const good = out.filter(x => !x.f.kiMsg).length;
-  openDlg(`<header><h2>Paket ausgelesen</h2><button class="btn ghost" data-close>Schließen</button></header><p>${good} von ${out.length} Beleg(en) gelesen.${ok ? ` Die Ergebnisdatei <b>Kontor-Ergebnis_${today()}.json</b> liegt in deinen Downloads.` : ' Die Ergebnisdatei konnte nicht gespeichert werden.'}</p><p>Geh jetzt zurück zur Kontor-Seite auf GitHub und tippe <b>„Ergebnis übernehmen“</b>.</p>`);
+  openDlg(`<header><h2>Paket ausgelesen</h2><button class="btn ghost" data-close>Schließen</button></header><p>${good} von ${out.length} Beleg(en) gelesen.${ok ? ` Die Ergebnisdatei <b>Kontor-Ergebnis_${today()}.json</b> liegt in deinen Downloads.` : ' Die Ergebnisdatei konnte nicht gespeichert werden.'}</p><p>Geh jetzt zurück zur Kontor-App und tippe <b>„Ergebnis übernehmen“</b>.</p>`);
 }
 async function paketApply(j){
   let n = 0, miss = 0;
@@ -1838,6 +1849,7 @@ async function restoreFrom(j, pw){
 
 /* ---------- Rendering ---------- */
 function render(){
+  if (LESER) { document.body.classList.add('leser'); $('#view').innerHTML = vLeser(); return; }
   const route = (location.hash.slice(1) || 'uebersicht'); const r = NAV.some(n=>n[0]===route) ? route : 'uebersicht';
   const nT = tasks().length;
   $('#sideLinks').innerHTML = NAV.map(([k,l,d])=>`<a href="#${k}"${k===r?' aria-current="page"':''}>${ico(d)}<span>${tr(l)}</span>${k==='vorrat'&&nT?`<span class="badge">${nT}</span>`:''}</a>`).join('');
@@ -1881,6 +1893,7 @@ document.addEventListener('click', async e => {
     case 'cam': return $('#fCam').click();
     case 'aitest': return aiTest();
     case 'batchgo': return batchGo();
+    case 'leserSave': return LESER_OUT && saveFile(`Kontor-Ergebnis_${today()}.json`, JSON.stringify({ app:'kontor-ergebnis', v:1, created:new Date().toISOString(), items: LESER_OUT }), 'application/json');
     case 'paketout': return paketOut();
     case 'paketin': case 'paketread': return $('#fPaket').click();
     case 'renext': return nextInvoice();
