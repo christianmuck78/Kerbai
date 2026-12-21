@@ -139,6 +139,7 @@ label.btn{cursor:pointer}
 
 <input type="file" id="fCam" accept="image/*" capture="environment" hidden>
 <input type="file" id="fUp" accept="image/*,application/pdf" multiple hidden>
+<input type="file" id="fPaket" accept=".json,application/json" hidden>
 <input type="file" id="fRe" accept="image/*,application/pdf" multiple hidden>
 <input type="file" id="fVl" accept="application/pdf" multiple hidden>
 <input type="file" id="fFont" accept=".otf,.ttf,font/otf,font/ttf" hidden>
@@ -597,7 +598,7 @@ function vVorrat(){
 function vBelege(){
   const f = UI.belegFilter.toLowerCase();
   const list = S.belege.filter(b => !f || [b.haendler,b.kategorie,b.datum].join(' ').toLowerCase().includes(f)).sort((a,b)=>(b.datum||'').localeCompare(a.datum||''));
-  return header(`${S.belege.length} Belege`, 'Belege', `<button class="btn" data-act="cam">${ico(CAM)}Scannen</button><button class="btn sec" data-act="up">${ico('M12 16V4M7 9l5-5 5 5M4 20h16')}Hochladen</button><button class="btn ghost" data-act="new">Ohne Bild erfassen</button><button class="btn ghost" data-act="sammel" aria-pressed="${!!ST().sammel}">${ST().sammel ? '✓ Sammelmodus an' : 'Sammelmodus aus'}</button>`)
+  return header(`${S.belege.length} Belege`, 'Belege', `<button class="btn" data-act="cam">${ico(CAM)}Scannen</button><button class="btn sec" data-act="up">${ico('M12 16V4M7 9l5-5 5 5M4 20h16')}Hochladen</button><button class="btn ghost" data-act="new">Ohne Bild erfassen</button>${window.claude ? '<button class="btn ghost" data-act="paketread">Paket von GitHub auslesen</button>' : ''}<button class="btn ghost" data-act="sammel" aria-pressed="${!!ST().sammel}">${ST().sammel ? '✓ Sammelmodus an' : 'Sammelmodus aus'}</button>`)
    + waitBox() + `<div class="card"><div class="head"><h2>Standardbelege · ${SB().length}</h2><button class="btn sec sm" data-act="newsb">+ Standardbeleg</button></div>
         <p class="note">Wiederkehrende Kosten wie Miete, Telefon oder Software-Abos. Die App erinnert, wenn der Beleg des Monats fehlt, ordnet neue Belege automatisch zu und vergleicht den Betrag. Fehlt ein Beleg, lädst du ihn hoch oder buchst ohne Beleg.</p>
         <div class="list">${SB().map(sbRow).join('') || '<p class="empty">Noch keine Standardbelege. Leg einen an, oder öffne einen Beleg und tippe „Als Standardbeleg merken“.</p>'}</div></div>
@@ -763,8 +764,45 @@ async function acceptPhoto(){
       <div class="actions"><button class="btn" data-act="cam">${ico(CAM)}Nächsten Beleg scannen</button><button class="btn sec" data-act="batchgo">Scan fertig – alle auslesen</button></div>`); }
   save(); closeDlg(); extract(b);
 }
+const ARTEFAKT_URL = 'https://claude.ai/artifact/Bi14dBLQn4aDoRA4nwAkUg';
 function waitBox(){ const n = S.belege.filter(x=>x.wartet).length; if (!n) return '';
+  if (!window.claude) return `<div class="sig s-y" style="flex-wrap:wrap"><div class="dot" aria-hidden="true">●</div><div style="flex:1 1 220px"><b style="font-size:15px">${n} Beleg(e) warten aufs Auslesen</b><small>Hier gibt es kein Claude. 1. „Mit Claude auslesen“ speichert ein Paket und öffnet die Claude-App. 2. Dort „Paket auslesen“. 3. Hier „Ergebnis übernehmen“.</small></div><div class="actions"><button class="btn sm" data-act="paketout">Mit Claude auslesen</button><button class="btn sec sm" data-act="paketin">Ergebnis übernehmen</button><button class="btn ghost sm" data-act="batchgo">Auf dem Gerät lesen</button></div></div>`;
   return `<div class="sig s-y" style="flex-wrap:wrap"><div class="dot" aria-hidden="true">●</div><div style="flex:1 1 200px"><b style="font-size:15px">${n} Beleg(e) warten aufs Auslesen</b><small>Gesammelt im Sammelmodus. Claude liest sie nacheinander im Hintergrund.</small></div><div class="actions"><button class="btn sm" data-act="batchgo">Jetzt alle auslesen</button></div></div>`; }
+/* Übergabe GitHub-Seite ↔ Claude-Artefakt per Paketdatei */
+async function paketOut(){
+  const list = S.belege.filter(x=>x.wartet); if (!list.length) return toast('Keine Belege warten aufs Auslesen.');
+  const items = []; for (const b of list) items.push({ id:b.id, img: await getImg(b.id), orig: ORIG[b.id] || await getImg('orig_'+b.id) || '' });
+  const ok = await saveFile(`Kontor-Paket_${today()}.json`, JSON.stringify({ app:'kontor-paket', v:1, created:new Date().toISOString(), items }), 'application/json');
+  if (!ok) return;
+  openDlg(`<header><h2>Paket gespeichert</h2><button class="btn ghost" data-close>Schließen</button></header><p>${items.length} Beleg(e) liegen in der Datei <b>Kontor-Paket_${today()}.json</b> (in deinen Downloads).</p>
+    <ol class="steps" style="padding-left:18px"><li>Öffne die Kontor-App in Claude und tippe unter Belege auf <b>„Paket auslesen“</b>. Wähle die Paketdatei.</li><li>Claude liest alle Belege und speichert eine <b>Ergebnisdatei</b>.</li><li>Komm hierher zurück und tippe <b>„Ergebnis übernehmen“</b>.</li></ol>
+    <div class="actions"><a class="btn" href="${ARTEFAKT_URL}" target="_blank" rel="noopener">Kontor in Claude öffnen</a><button class="btn sec" data-act="paketin">Ergebnis übernehmen</button></div>`);
+}
+async function paketRead(file){
+  let j; try { j = JSON.parse(await file.text()); } catch(_){ return toast('Die Datei ist kein Kontor-Paket.'); }
+  if (j.app === 'kontor-ergebnis') return paketApply(j);
+  if (j.app !== 'kontor-paket' || !Array.isArray(j.items)) return toast('Die Datei ist kein Kontor-Paket.');
+  if (!window.claude) return toast('Ein Paket kann nur in der Claude-App ausgelesen werden.');
+  const out = []; let i = 0;
+  for (const it of j.items) { i++;
+    openDlg(`<header><h2>Claude liest das Paket</h2></header><p><span class="spin"></span> Beleg ${i} von ${j.items.length} · <span id="pkStep">…</span></p><p class="note">Die Belege werden hier nicht gespeichert, nur gelesen und zurückgegeben.</p>`);
+    const step = t => { const el = document.getElementById('pkStep'); if (el) el.textContent = t; };
+    const b = { id:'pk_'+uid(), _paket:true, pos:[], datum:'', haendler:'', kategorie:'', betrieblich:null };
+    try { await putImg(b.id, it.img); if (it.orig) ORIG[b.id] = it.orig; await extractRun(b, step, false); } catch(e){ b.kiMsg = { text:'Beim Auslesen ist ein Fehler aufgetreten.', code:(e&&(e.code||e.name))||'intern', retry:true }; }
+    const f = {}; for (const k of ['haendler','belegnr','datum','pos','kategorie','begruendung','betrieblich','grundBetrieb','vorsteuer','hinweise','needsRescan','ki','kiWeg','kiMsg','kiLog','w','h']) if (b[k] !== undefined) f[k] = b[k];
+    out.push({ id: it.id, img: await getImg(b.id), f }); await delImg(b.id); delete ORIG[b.id];
+  }
+  const ok = await saveFile(`Kontor-Ergebnis_${today()}.json`, JSON.stringify({ app:'kontor-ergebnis', v:1, created:new Date().toISOString(), items: out }), 'application/json');
+  const good = out.filter(x => !x.f.kiMsg).length;
+  openDlg(`<header><h2>Paket ausgelesen</h2><button class="btn ghost" data-close>Schließen</button></header><p>${good} von ${out.length} Beleg(en) gelesen.${ok ? ` Die Ergebnisdatei <b>Kontor-Ergebnis_${today()}.json</b> liegt in deinen Downloads.` : ' Die Ergebnisdatei konnte nicht gespeichert werden.'}</p><p>Geh jetzt zurück zur Kontor-Seite auf GitHub und tippe <b>„Ergebnis übernehmen“</b>.</p>`);
+}
+async function paketApply(j){
+  let n = 0, miss = 0;
+  for (const it of j.items || []) { const b = S.belege.find(x => x.id === it.id); if (!b) { miss++; continue; }
+    Object.assign(b, it.f); b.wartet = false; if (it.img) await putImg(b.id, it.img); delImg('orig_'+b.id).catch(()=>{}); sbLinkNew(b); n++; }
+  save(); render(); const chk = S.belege.filter(b => (j.items||[]).some(it => it.id === b.id) && (b.kiMsg || b.betrieblich == null || dupOf(b) || b.needsRescan)).length;
+  closeDlg(); toastAct(`${n} Beleg(e) übernommen.${miss ? ` ${miss} nicht gefunden.` : ''}${chk ? ` ${chk} brauchen deine Prüfung.` : ''}`, chk ? 'Zum Arbeitsvorrat' : 'Ansehen', () => { location.hash = chk ? '#vorrat' : '#belege'; });
+}
 let batchRun = false;
 async function batchGo(){
   if (batchRun) return toast('Die Belege werden schon gelesen.');
@@ -877,7 +915,7 @@ async function extractRun(b, step, nocache){
   log(r ? 'Fertig' : 'Kein Ergebnis'); delImg('orig_'+b.id).catch(()=>{});
   if (r) { applyRead(b, r); b.ki = via !== 'lokal'; b.kiWeg = via; delete b.kiFehler; }
   else { b.ki = false; b.kiFehler = er.code; }
-  sbLinkNew(b);
+  if (!b._paket) sbLinkNew(b);
   const retry = !['none','sampling_disabled','capability_disabled','kein_bild'].includes(er.code);
   if (via === 'lokal') { b.kiMsg = { title:'Auf dem Gerät gelesen', text:`Claude war nicht erreichbar (${er.text.replace(/\.$/,'')}). Die App hat Datum, Betrag und Händler selbst erkannt. Bitte prüfen, Kategorie wählen.`, code: er.code, retry, info:true }; return; }
   if (!r) b.kiMsg = { text: er.code === 'leer' ? 'Claude hat auf dem Bild keine Belegdaten gefunden.' : er.text, code: er.code, retry };
@@ -1836,6 +1874,8 @@ document.addEventListener('click', async e => {
     case 'cam': return $('#fCam').click();
     case 'aitest': return aiTest();
     case 'batchgo': return batchGo();
+    case 'paketout': return paketOut();
+    case 'paketin': case 'paketread': return $('#fPaket').click();
     case 'renext': return nextInvoice();
     case 'asbeleg': { const f = UI.curInvFile; UI.curInvFile = null; pendingPdf = null; closeDlg(); if (f) await handlePhoto(f, 'upload'); return nextInvoice(); }
     case 'sammel': { ST().sammel = !ST().sammel; save(); render(); return toast(ST().sammel ? 'Sammelmodus an: Belege werden erst gesammelt, dann mit „Alle auslesen“ gelesen.' : 'Sammelmodus aus: Jeder Beleg wird sofort gelesen.'); }
@@ -1977,6 +2017,7 @@ async function handleUploads(fs){
   if (re.length) { if (be.length && !ST().sammel) await new Promise(r => setTimeout(r, 300)); nextInvoice(); } else if (dlg.open && !be.length) closeDlg();
 }
 function nextInvoice(){ const f = RQ.shift(); if (!f) return; UI.curInvFile = f; handleInvoicePdf(f); }
+$('#fPaket').addEventListener('change', async e => { const f = e.target.files[0]; e.target.value=''; if (f) await paketRead(f); });
 $('#fUp').addEventListener('change', async e => { const fs = [...e.target.files]; e.target.value=''; await handleUploads(fs); });
 let restoreJson = null;
 $('#fRestore').addEventListener('change', async e => {

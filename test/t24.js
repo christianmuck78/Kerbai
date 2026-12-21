@@ -1,0 +1,17 @@
+const { chromium } = require('playwright');
+(async () => { const b = await chromium.launch(); const errs=[];
+  const A = await (await b.newContext({viewport:{width:400,height:850}, acceptDownloads:true})).newPage(); A.on('pageerror',e=>errs.push('A '+e.message));
+  await A.goto('http://localhost:8765/index.html#belege'); await A.waitForTimeout(600);
+  await A.click('[data-act=sammel]'); await A.setInputFiles('#fUp', ['fixtures/beleg.jpg','fixtures/receipt.jpg']); await A.waitForTimeout(2500);
+  const [d1] = await Promise.all([A.waitForEvent('download'), A.click('.sig [data-act=paketout]')]); await d1.saveAs('paket.json'); await A.waitForTimeout(300);
+  console.log('A dlg:', (await A.textContent('#dlgBody')).replace(/\s+/g,' ').slice(0,90));
+  const Bc = await b.newContext({viewport:{width:400,height:850}, acceptDownloads:true}); const B = await Bc.newPage(); B.on('pageerror',e=>errs.push('B '+e.message));
+  await B.addInitScript(() => { let n=0; window.claude = { use: async x => x==='sample' ? Object.assign(async()=>({text:''}),{ limits: async()=>({images:true}), json: async () => { n++; return {lesbar:true,haendler:'Laden '+n,belegnummer:'N'+n,datum:'2026-12-1'+n,positionen:[{satz:19,brutto:11*n}],kategorie:'Porto',betrieblich:'sicher',drehung:0}; } }) : x==='downloads' ? { save: async ({filename,data}) => { const a=document.createElement('a'); a.href=URL.createObjectURL(data); a.download=filename; document.body.appendChild(a); a.click(); } } : null }; });
+  await B.goto('http://localhost:8765/index.html#belege'); await B.waitForTimeout(600);
+  console.log('B button:', !!await B.$('[data-act=paketread]'));
+  const [d2] = await Promise.all([B.waitForEvent('download',{timeout:20000}), B.setInputFiles('#fPaket','paket.json')]); await d2.saveAs('ergebnis.json'); await B.waitForTimeout(300);
+  console.log('B dlg:', (await B.textContent('#dlgBody')).replace(/\s+/g,' ').slice(0,120), '| B belege:', await B.$$eval('#bList .item', a=>a.length));
+  await A.click('[data-close]').catch(()=>{}); await A.setInputFiles('#fPaket','ergebnis.json'); await A.waitForTimeout(800);
+  console.log('A list:', await A.$$eval('#bList .item', a=>a.map(x=>x.textContent.replace(/\s+/g,' ').slice(0,60))));
+  console.log('toast:', await A.$$eval('.toast', a=>a.map(x=>x.textContent)));
+  console.log(errs); await b.close(); })();
