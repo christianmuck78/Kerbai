@@ -1,0 +1,14 @@
+const { chromium } = require('playwright');
+(async () => { const b = await chromium.launch(); const p = await (await b.newContext({viewport:{width:400,height:850}})).newPage(); const errs=[]; p.on('pageerror',e=>errs.push(e.message));
+  await p.addInitScript(() => { let n=0; window.claude = { use: async n0 => n0==='sample' ? Object.assign(async()=>({text:''}),{ limits: async()=>({images:true}), json: async () => { n++; await new Promise(r=>setTimeout(r,300)); return {lesbar:true,haendler:'Händler '+n,belegnummer:'B'+n,datum:'2026-12-1'+n,positionen:[{satz:19,brutto:10*n}],kategorie:'Porto',betrieblich:n===2?'unsicher':'sicher', rahmen:{x0:0.12,y0:0.095,x1:0.87,y1:0.82}}; } }) : null }; });
+  await p.goto('http://localhost:8765/index.html#belege'); await p.waitForTimeout(600);
+  await p.click('[data-act=sammel]'); await p.waitForTimeout(300);
+  await p.setInputFiles('#fCam', 'fixtures/beleg.jpg'); await p.waitForTimeout(1500); await p.click('[data-act=accept]'); await p.waitForTimeout(500);
+  console.log('dlg:', (await p.textContent('#dlgBody')).replace(/\s+/g,' '));
+  await p.click('[data-close]'); await p.setInputFiles('#fUp', ['fixtures/receipt.jpg','fixtures/a4.jpg']); await p.waitForTimeout(2500);
+  console.log('box:', (await p.textContent('#view')).match(/\d Beleg\(e\) warten[^.]*/)?.[0]);
+  await p.reload(); await p.waitForTimeout(800); console.log('after reload chips:', await p.$$eval('#bList .chip', a=>a.map(x=>x.textContent)));
+  await p.click('.sig [data-act=batchgo]'); await p.waitForTimeout(4000);
+  console.log('after:', await p.$$eval('#bList .item', a=>a.map(x=>x.textContent.replace(/\s+/g,' ').slice(0,60))));
+  console.log('toast:', await p.$$eval('.toast', a=>a.map(x=>x.textContent)));
+  console.log(errs); await b.close(); })();

@@ -255,7 +255,7 @@ function signal(v){ if (v > 50) return ['s-r','▲','Nachzahlung', '↑']; if (v
 function tasks(){
   const T = [];
   for (const b of S.belege) {
-    if (READING.has(b.id)) continue;
+    if (READING.has(b.id) || b.wartet) continue;
     const nm = b.haendler || 'Beleg ohne Namen';
     if (b.needsRescan) T.push({k:'NEU SCANNEN',c:'c-r',id:b.id,t:`${nm}, ${dDE(b.datum)}`,s:'Foto war unscharf oder schlecht lesbar.',go:()=>openBeleg(b.id)});
     if (b.betrieblich == null) T.push({k:'BESTÄTIGEN',c:'c-y',id:b.id,t:`${nm}, ${eur(bGross(b))}`,s:b.grundBetrieb ? `Betrieblich und für die UStVA relevant? ${b.grundBetrieb}` : 'Betrieblich und für die UStVA relevant? Nicht sicher erkannt.',confirm:true});
@@ -551,7 +551,7 @@ async function saveFile(filename, data, mime){
 /* ---------- Ansichten ---------- */
 const UI = { per:'quartal', perRef:null, ustRef:null, belegFilter:'', reFilter:'offen' };
 function header(sub, title, right=''){ return `<div class="head"><div><p class="sub">${sub}</p><h1>${title}</h1></div><div class="actions">${right}</div></div>`; }
-function chipFor(b){ if (READING.has(b.id)) return `<span class="chip"><span class="spin" style="width:10px;height:10px"></span> <span data-reading="${b.id}">wird gelesen …</span></span>`; if (b.needsRescan) return '<span class="chip c-r">▲ neu scannen</span>'; if (b.betrieblich==null) return '<span class="chip c-y">● bestätigen</span>'; if (b.betrieblich===false) return '<span class="chip c-n">privat</span>'; return '<span class="chip c-g">✓ erfasst</span>'; }
+function chipFor(b){ if (b.wartet && !READING.has(b.id)) return '<span class="chip c-y">● wartet aufs Auslesen</span>'; if (READING.has(b.id)) return `<span class="chip"><span class="spin" style="width:10px;height:10px"></span> <span data-reading="${b.id}">wird gelesen …</span></span>`; if (b.needsRescan) return '<span class="chip c-r">▲ neu scannen</span>'; if (b.betrieblich==null) return '<span class="chip c-y">● bestätigen</span>'; if (b.betrieblich===false) return '<span class="chip c-n">privat</span>'; return '<span class="chip c-g">✓ erfasst</span>'; }
 function reChip(r){ if (r.bezahltAm) return `<span class="chip c-g">✓ bezahlt ${dDE(r.bezahltAm).slice(0,6)}</span>`; if (r.faellig && r.faellig < today()) return `<span class="chip c-r">▲ ${daysBetween(r.faellig,today())} Tage überfällig</span>`; return `<span class="chip c-y">● offen bis ${dDE(r.faellig).slice(0,6)}</span>`; }
 
 function vUebersicht(){
@@ -559,11 +559,12 @@ function vUebersicht(){
   const t = totals(per), u = ust(per), [sc,sd,sw] = signal(u.kz83);
   const up = period(ustKind()), prev = shift(up,-1); const cur = (!S.ustva[prev.key] && prev.to >= (S.created||'')) ? prev : up; const dl = deadline(cur);
   const dleft = daysBetween(today(), dl);
-  const T = tasks(); const open = S.rechnungen.filter(r=>!r.bezahltAm);
+  const T = tasks(); const open = S.rechnungen.filter(r=>!r.bezahltAm); const wb = waitBox();
   const segs = [['monat','Monat'],['quartal','Quartal'],['jahr','Jahr']].map(([k,l])=>`<button type="button" data-per="${k}" aria-pressed="${UI.per===k}">${l}</button>`).join('');
   return header(new Date().toLocaleDateString('de-DE',{weekday:'long',day:'numeric',month:'long',year:'numeric'}), 'Übersicht',
     `<div class="seg" role="group" aria-label="Zeitraum">${segs}</div><div class="actions"><button class="btn sec sm" data-shift="-1" aria-label="Zeitraum zurück">‹</button><b style="min-width:120px;text-align:center">${esc(per.label)}</b><button class="btn sec sm" data-shift="1" aria-label="Zeitraum vor">›</button></div>`)
   + (S.belege.length + S.rechnungen.length === 0 ? `<div class="card"><h2>Willkommen</h2><p>Leg los, indem du einen Beleg fotografierst oder hochlädst, oder deine Stammdaten einträgst. Zum Ausprobieren kannst du auch Beispieldaten laden.</p><div class="actions"><button class="btn" data-act="cam">${ico(CAM)}Beleg scannen</button><a class="btn sec" href="#stammdaten">Stammdaten</a><button class="btn ghost" data-act="ttest">Testunternehmen ansehen</button></div></div>` : '')
+  + wb
   + `<div class="grid">
       <div class="card kpi"><span>Umsatz netto</span><b>${eur(t.umsatz)}</b><small>${P().versteuerung==='soll'?'nach Rechnungsdatum':'nach Zahlungseingang'}</small></div>
       <div class="card kpi"><span>Kosten netto</span><b>${eur(t.kosten)}</b><small>betriebliche Belege</small></div>
@@ -596,8 +597,8 @@ function vVorrat(){
 function vBelege(){
   const f = UI.belegFilter.toLowerCase();
   const list = S.belege.filter(b => !f || [b.haendler,b.kategorie,b.datum].join(' ').toLowerCase().includes(f)).sort((a,b)=>(b.datum||'').localeCompare(a.datum||''));
-  return header(`${S.belege.length} Belege`, 'Belege', `<button class="btn" data-act="cam">${ico(CAM)}Scannen</button><button class="btn sec" data-act="up">${ico('M12 16V4M7 9l5-5 5 5M4 20h16')}Hochladen</button><button class="btn ghost" data-act="new">Ohne Bild erfassen</button>`)
-   + `<div class="card"><div class="head"><h2>Standardbelege · ${SB().length}</h2><button class="btn sec sm" data-act="newsb">+ Standardbeleg</button></div>
+  return header(`${S.belege.length} Belege`, 'Belege', `<button class="btn" data-act="cam">${ico(CAM)}Scannen</button><button class="btn sec" data-act="up">${ico('M12 16V4M7 9l5-5 5 5M4 20h16')}Hochladen</button><button class="btn ghost" data-act="new">Ohne Bild erfassen</button><button class="btn ghost" data-act="sammel" aria-pressed="${!!ST().sammel}">${ST().sammel ? '✓ Sammelmodus an' : 'Sammelmodus aus'}</button>`)
+   + waitBox() + `<div class="card"><div class="head"><h2>Standardbelege · ${SB().length}</h2><button class="btn sec sm" data-act="newsb">+ Standardbeleg</button></div>
         <p class="note">Wiederkehrende Kosten wie Miete, Telefon oder Software-Abos. Die App erinnert, wenn der Beleg des Monats fehlt, ordnet neue Belege automatisch zu und vergleicht den Betrag. Fehlt ein Beleg, lädst du ihn hoch oder buchst ohne Beleg.</p>
         <div class="list">${SB().map(sbRow).join('') || '<p class="empty">Noch keine Standardbelege. Leg einen an, oder öffne einen Beleg und tippe „Als Standardbeleg merken“.</p>'}</div></div>
       <div class="card"><label>Suchen<input id="bSearch" type="search" value="${esc(UI.belegFilter)}" placeholder="Händler, Kategorie oder Datum"></label>
@@ -755,8 +756,24 @@ async function handlePhoto(file, source){
 }
 async function acceptPhoto(){
   const p = pending; pending = null; const b = { id:uid(), created:today(), quelle:p.source, w:p.w, h:p.h, needsRescan: !p.sharpOk, betrieblich:null, pos:[], datum:'', haendler:'', kategorie:'' };
-  await putImg(b.id, p.dataUrl); if (p.origUrl) ORIG[b.id] = p.origUrl; S.belege.push(b); save();
-  closeDlg(); extract(b);
+  await putImg(b.id, p.dataUrl); if (p.origUrl) ORIG[b.id] = p.origUrl; S.belege.push(b);
+  if (ST().sammel) { b.wartet = true; if (p.origUrl) await putImg('orig_'+b.id, p.origUrl); save(); render(); const n = S.belege.filter(x=>x.wartet).length;
+    if (p.source === 'upload') { closeDlg(); return toast(`Gespeichert. ${n} Beleg(e) warten aufs Auslesen.`); }
+    return openDlg(`<header><h2>Beleg gespeichert</h2><button class="btn ghost" data-close>Später</button></header><p>${n} Beleg(e) warten aufs Auslesen.</p>
+      <div class="actions"><button class="btn" data-act="cam">${ico(CAM)}Nächsten Beleg scannen</button><button class="btn sec" data-act="batchgo">Scan fertig – alle auslesen</button></div>`); }
+  save(); closeDlg(); extract(b);
+}
+function waitBox(){ const n = S.belege.filter(x=>x.wartet).length; if (!n) return '';
+  return `<div class="sig s-y" style="flex-wrap:wrap"><div class="dot" aria-hidden="true">●</div><div style="flex:1 1 200px"><b style="font-size:15px">${n} Beleg(e) warten aufs Auslesen</b><small>Gesammelt im Sammelmodus. Claude liest sie nacheinander im Hintergrund.</small></div><div class="actions"><button class="btn sm" data-act="batchgo">Jetzt alle auslesen</button></div></div>`; }
+let batchRun = false;
+async function batchGo(){
+  if (batchRun) return toast('Die Belege werden schon gelesen.');
+  const list = S.belege.filter(x=>x.wartet); if (!list.length) return toast('Keine Belege warten aufs Auslesen.');
+  batchRun = true; closeDlg(); let i = 0;
+  try { for (const b of list) { i++; b.wartet = false; toast(`Lese Beleg ${i} von ${list.length} …`); await extract(b, false, true); } }
+  finally { batchRun = false; }
+  const chk = list.filter(b => b.kiMsg || b.betrieblich == null || dupOf(b) || b.needsRescan).length;
+  save(); render(); toastAct(`${list.length} Beleg(e) gelesen.${chk ? ` ${chk} brauchen deine Prüfung.` : ''}`, chk ? 'Zum Arbeitsvorrat' : 'Ansehen', () => { location.hash = chk ? '#vorrat' : '#belege'; });
 }
 function applyRead(b, r){
   b.haendler = r.haendler || b.haendler; if (r.belegnummer) b.belegnr = String(r.belegnummer).trim().slice(0,40); if (/^\d{4}-\d{2}-\d{2}$/.test(r.datum||'')) b.datum = r.datum;
@@ -766,15 +783,16 @@ function applyRead(b, r){
   b.vorsteuer = r.vorsteuer_abziehbar !== false; b.hinweise = r.hinweise||''; if (r.lesbar === false) b.needsRescan = true;
 }
 const NO_MORE_AI = ['none','not_granted','rate_limited','session_expired','sampling_disabled','capability_disabled','cancelled'];
-async function extract(b, nocache){
+async function extract(b, nocache, quiet){
   if (READING.has(b.id)) return toast('Der Beleg wird schon gelesen.');
   READING.add(b.id); delete b.kiMsg; render();
-  toast('Beleg gespeichert. Er wird im Hintergrund gelesen, du kannst weiterarbeiten.');
+  if (!quiet) toast('Beleg gespeichert. Er wird im Hintergrund gelesen, du kannst weiterarbeiten.');
   const step = t => { const el = document.querySelector(`[data-reading="${b.id}"]`); if (el) el.textContent = t; };
   try { await extractRun(b, step, nocache); } catch(e){ (b.kiLog ||= []).push('✗ Abbruch: ' + ((e && (e.code||e.name)) || '') + ' ' + String((e && e.message) || e).slice(0,100)); b.ki = false; b.kiMsg = { text:'Beim Auslesen ist ein interner Fehler aufgetreten.', code:(e && (e.code||e.name)) || 'intern', retry:true }; } finally { READING.delete(b.id); }
   save(); render();
   if (dupOf(b)) { try { navigator.vibrate && navigator.vibrate([20,60,20]); } catch(_){} }
   const done = dupOf(b) ? 'Achtung: Diesen Beleg gibt es wahrscheinlich schon.' : b.kiMsg ? (b.kiMsg.info ? 'Beleg auf dem Gerät gelesen, bitte prüfen.' : 'Beleg konnte nicht gelesen werden.') : `Beleg gelesen: ${b.haendler || 'ohne Namen'}, ${eur(bGross(b))}.`;
+  if (quiet) return;
   if (!dlg.open) openBeleg(b.id); else toastAct(done, 'Ansehen', () => openBeleg(b.id));
 }
 const READING = new Set();
@@ -833,6 +851,7 @@ async function extractRun(b, step, nocache){
   log('Start · ' + (navigator.userAgent.match(/Android|iPhone|iPad|Mac OS X|Windows/)||['?'])[0]);
   const ok = r => r && typeof r === 'object' && (r.haendler || r.datum || (Array.isArray(r.positionen) && r.positionen.length));
   let r = null, err = null, via = '', base = '';
+  if (!ORIG[b.id]) { try { const o = await getImg('orig_'+b.id); if (o) ORIG[b.id] = o; } catch(_){} }
   let blob = null; try { const img = await getImg(b.id); blob = img ? await dataUrlToBlob(img) : null; log(blob ? `Bild geladen (${Math.round(blob.size/1024)} KB)` : 'Kein Bild gespeichert'); } catch(e){ log('✗ Bild laden: ' + ec(e)); }
   if (!blob) { err = {code:'kein_bild'}; }
   // 1. Bild an Claude
@@ -855,7 +874,7 @@ async function extractRun(b, step, nocache){
   const er = aiErr(err);
   if (r && (via === 'bild' || via === 'bild2') && r.rahmen) { try { const c = await cropBeleg(b, r.rahmen, base); log(c ? `Zugeschnitten auf den Beleg (${c})` : 'Rahmen unplausibel, Zuschnitt bleibt'); } catch(e){ log('✗ Zuschnitt: ' + ec(e)); } }
   if (r && [90,180,270].includes(+r.drehung)) { try { await rotateBeleg(b, +r.drehung); log(`Bild um ${+r.drehung}° gedreht`); } catch(e){ log('✗ Drehen: ' + ec(e)); } }
-  log(r ? 'Fertig' : 'Kein Ergebnis');
+  log(r ? 'Fertig' : 'Kein Ergebnis'); delImg('orig_'+b.id).catch(()=>{});
   if (r) { applyRead(b, r); b.ki = via !== 'lokal'; b.kiWeg = via; delete b.kiFehler; }
   else { b.ki = false; b.kiFehler = er.code; }
   sbLinkNew(b);
@@ -1816,6 +1835,8 @@ document.addEventListener('click', async e => {
   switch (ds.act) {
     case 'cam': return $('#fCam').click();
     case 'aitest': return aiTest();
+    case 'batchgo': return batchGo();
+    case 'sammel': { ST().sammel = !ST().sammel; save(); render(); return toast(ST().sammel ? 'Sammelmodus an: Belege werden erst gesammelt, dann mit „Alle auslesen“ gelesen.' : 'Sammelmodus aus: Jeder Beleg wird sofort gelesen.'); }
     case 'mmenu': { const r = (location.hash||'#uebersicht').slice(1); return openDlg(`<header><h2>${tr('Menü')}</h2><button class="btn ghost" data-close>${tr('Schließen')}</button></header><nav class="mlist">${NAV.map(n=>`<a href="#${n[0]}" data-close${n[0]===r?' aria-current="page"':''}>${ico(n[2],22)}<span>${esc(tr(n[1]))}</span></a>`).join('')}</nav>`); }
     case 'snap': return camSnap();
     case 'up': UI.pendingStd = null; return $('#fUp').click();
