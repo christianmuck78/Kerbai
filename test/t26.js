@@ -1,7 +1,7 @@
 const { chromium } = require('playwright');
 (async () => { const b = await chromium.launch(); const errs=[];
   const A = await (await b.newContext({viewport:{width:400,height:850}, acceptDownloads:true})).newPage(); A.on('pageerror',e=>errs.push('A '+e.message));
-  await A.goto('http://localhost:8765/app/index.html#belege'); await A.waitForTimeout(600);
+  await A.goto('http://localhost:8765/app/index.html#eingang'); await A.waitForTimeout(600);
   await A.click('[data-act=sammel]'); await A.setInputFiles('#fUp', ['test/fixtures/beleg.jpg','test/fixtures/receipt.jpg']); await A.waitForTimeout(2500);
   const [d1] = await Promise.all([A.waitForEvent('download'), A.click('.sig [data-act=paketout]')]); await d1.saveAs('/tmp/paket.json');
   console.log('A link:', await A.getAttribute('#dlgBody a.btn, dialog a.btn','href'));
@@ -12,7 +12,7 @@ const { chromium } = require('playwright');
   const [d2] = await Promise.all([B.waitForEvent('download',{timeout:20000}), B.setInputFiles('#fPaket','/tmp/paket.json')]); await d2.saveAs('/tmp/ergebnis.json'); await B.waitForTimeout(500);
   await B.click('[data-close]').catch(()=>{}); await B.waitForTimeout(200); await B.screenshot({path:'/tmp/l2.png'});
   console.log('B nav visible:', await B.isVisible('.tabbar'), await B.isVisible('.mmenu'));
-  await A.click('[data-close]').catch(()=>{}); await A.setInputFiles('#fPaket','/tmp/ergebnis.json'); await A.waitForTimeout(800);
+  await A.click('[data-close]').catch(()=>{}); await A.goto('http://localhost:8765/app/index.html#belege'); await A.waitForTimeout(400); await A.setInputFiles('#fPaket','/tmp/ergebnis.json'); await A.waitForTimeout(800);
   console.log('A list:', await A.$$eval('#bList .item b', a=>a.map(x=>x.textContent)));
   const C = await b.newPage(); await C.goto('http://localhost:8765/leser/index.html'); await C.waitForTimeout(400); console.log('noclaude:', (await C.textContent('#view')).replace(/\s+/g,' ').slice(-80));
   console.log(errs); await b.close(); })();
