@@ -1,0 +1,13 @@
+const { chromium } = require('playwright');
+(async () => { const b = await chromium.launch(); const ctx = await b.newContext({viewport:{width:400,height:850}, hasTouch:true, acceptDownloads:true}); const p = await ctx.newPage(); const errs=[]; p.on('pageerror',e=>errs.push(e.message));
+  await p.goto('http://localhost:8765/index.html'); await p.waitForTimeout(500); await p.click('[data-act=ttest]'); await p.waitForTimeout(800);
+  await p.goto('http://localhost:8765/index.html#belege'); await p.waitForTimeout(800);
+  const it = await p.$('#bList .item[data-be]'); await it.scrollIntoViewIfNeeded(); await p.waitForTimeout(200); const bx = await it.boundingBox(); const n0 = await p.$$eval('#bList .item', a=>a.length);
+  await p.mouse.move(bx.x+40, bx.y+20); await p.mouse.down(); await p.waitForTimeout(800); await p.mouse.up(); await p.waitForTimeout(300);
+  console.log('menu:', (await p.textContent('#dlgBody')).replace(/\s+/g,' ').slice(0,120)); await p.screenshot({path:'s_lp.png'});
+  const [dl] = await Promise.all([p.waitForEvent('download',{timeout:5000}).catch(()=>null), p.click('[data-act=bpdf]')]); console.log('download:', dl && dl.suggestedFilename());
+  await p.mouse.move(bx.x+40, bx.y+20); await p.mouse.down(); await p.waitForTimeout(800); await p.mouse.up(); await p.waitForTimeout(300);
+  await p.click('#dlgBody [data-act=delb]'); await p.waitForTimeout(200); await p.click('[data-act=delb2]'); await p.waitForTimeout(500);
+  console.log('items', n0, '->', await p.$$eval('#bList .item', a=>a.length));
+  await p.click('#bList .item[data-be]'); await p.waitForTimeout(500); console.log('short tap opens:', !!await p.$('#bform'));
+  console.log(errs); await b.close(); })();

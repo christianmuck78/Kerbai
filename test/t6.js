@@ -1,0 +1,32 @@
+const { chromium } = require('playwright'); const fs = require('fs');
+(async () => { const b = await chromium.launch(); const p = await b.newPage({viewport:{width:1280,height:1000}});
+  const errs=[]; p.on('pageerror',e=>errs.push(e.message)); p.on('console',m=>{ if(m.type()==='error') errs.push('console: '+m.text()); });
+  await p.exposeFunction('__save', (name, b64) => fs.writeFileSync('out_'+name, Buffer.from(b64,'base64')));
+  await p.route(/cdnjs\.cloudflare\.com|cdn\.jsdelivr\.net/, route => { const u = route.request().url(); const f = u.includes('fontkit') ? '../val/fk/package/dist/fontkit.umd.min.js' : u.includes('pdf-lib') ? '../val/pdf-lib-1.17.1/package/dist/pdf-lib.min.js' : u.includes('worker') ? '../val/pdfjs-dist-3.11.174/package/build/pdf.worker.min.js' : '../val/pdfjs-dist-3.11.174/package/build/pdf.min.js'; route.fulfill({path:f, contentType:'application/javascript', headers:{'access-control-allow-origin':'*'}}); });
+  await p.addInitScript(() => { window.claude = { use: async n => n==='downloads' ? { save: async ({filename,data}) => { const u = new Uint8Array(await data.arrayBuffer()); let s=''; for (const c of u) s+=String.fromCharCode(c); await window.__save(filename, btoa(s)); } }
+      : n==='sample' ? { json: async (prompt) => { const no = (prompt.match(/RE-2026-0\d\d/)||[''])[0]; return JSON.parse(JSON.stringify(window.__J[no])); } } : null }; });
+  await p.goto('http://localhost:8765/index.html'); await p.waitForTimeout(600);
+  await p.evaluate(j => { window.__J = j; }, JSON.parse(fs.readFileSync('samples.json')));
+  await p.click('[data-act=ttest]'); await p.waitForTimeout(300);
+  await p.evaluate(()=>location.hash='rechnungen'); await p.waitForTimeout(200);
+  await p.click('[data-act=vl]'); await p.waitForTimeout(300);
+  await p.setInputFiles('#fVl',['RE-2026-031.pdf','RE-2026-035.pdf','RE-2026-039.pdf']); await p.waitForTimeout(4000);
+  await p.click('[data-act=vllearn]'); await p.waitForTimeout(5000);
+  console.log('learn:', (await p.textContent('#dlgBody')).replace(/\s+/g,' ').slice(0,900));
+  console.log(JSON.stringify(await p.evaluate(async()=>{ await new Promise(r=>setTimeout(r,300)); const S = await new Promise(res=>{ const q=indexedDB.open('kontor',1); q.onsuccess=()=>{ const st=q.result.transaction('kv').objectStore('kv'); const t=st.get('tenants'); t.onsuccess=()=>{ const g=q.result.transaction('kv').objectStore('kv').get('state:'+t.result.current); g.onsuccess=()=>res(g.result); }; }; }); return ({items:S.vorlage.items.map(i=>[i.tpl,i.align,i.x,i.y]), cols:S.vorlage.table.cols.map(c=>[c.key,c.tpl,c.align,c.x,c.right]), pitch:S.vorlage.table.pitch, y0:S.vorlage.table.y0, bottom:S.vorlage.table.bottom, white:S.vorlage.white.length, unknown:S.vorlage.unknown, rates:S.vorlage.rates, units:S.vorlage.units}); })));
+  // Schrift hochladen
+  await p.evaluate(()=>{ document.querySelector('[data-act=vlfont][data-w=r]').click(); }); await p.setInputFiles('#fFont','/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf'); await p.waitForTimeout(3000);
+  await p.evaluate(()=>{ document.querySelector('[data-act=vlfont][data-w=b]').click(); }); await p.setInputFiles('#fFont','/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf'); await p.waitForTimeout(3000);
+  await p.screenshot({path:'s_vorlage.png', fullPage:true});
+  await p.click('[data-act=newinv]'); await p.waitForTimeout(300);
+  await p.selectOption('#w_k', {label:'Bäckerei Krume GmbH · Köln'}); await p.waitForTimeout(300);
+  await p.fill('#w_lv','2026-12-01'); await p.fill('#w_lb','2026-12-15');
+  await p.fill('#wTbl .w_t','Plakatserie Frühjahrsaktion, drei Motive inklusive Abstimmung mit der Druckerei'); await p.fill('#wTbl .w_m','14'); await p.fill('#wTbl .w_p','85'); await p.click('[data-act=wadd]'); await p.waitForTimeout(200);
+  await p.fill('#wTbl tr[data-wp="1"] .w_t','Nutzungsrecht Plakat, regional'); await p.fill('#wTbl tr[data-wp="1"] .w_m','1'); await p.selectOption('#wTbl tr[data-wp="1"] .w_u','LS'); await p.fill('#wTbl tr[data-wp="1"] .w_p','300');
+  await p.click('[data-act=wprev]'); await p.waitForTimeout(3000);
+  const img = await p.$eval('#dlgBody .prev img', i=>i.src).catch(()=>null); if (img) fs.writeFileSync('s_preview.png', Buffer.from(img.split(',')[1],'base64'));
+  await p.click('[data-act=wnext]'); await p.waitForTimeout(3000);
+  console.log('pruef:', await p.textContent('#dlgBody .sig b'), await p.$$eval('#dlgBody .chip.c-r, #dlgBody .chip.c-y', e=>e.map(x=>x.closest('.item')?.textContent.trim().slice(0,120))));
+  await p.click('[data-act=esave]'); await p.waitForTimeout(800);
+  await p.click('[data-act=ezugferd]'); await p.waitForTimeout(3000);
+  console.log('errs', errs); await b.close(); })();

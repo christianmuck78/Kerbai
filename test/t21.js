@@ -1,0 +1,10 @@
+const { chromium } = require('playwright');
+(async () => { const b = await chromium.launch(); const p = await (await b.newContext({viewport:{width:400,height:850}})).newPage(); const errs=[]; p.on('pageerror',e=>errs.push(e.message));
+  await p.goto('http://localhost:8765/index.html'); await p.waitForTimeout(500); await p.click('[data-act=ttest]'); await p.waitForTimeout(800);
+  await p.goto('http://localhost:8765/index.html#ust'); await p.waitForTimeout(800);
+  const c = await p.$$eval('.card', a=>a.map(x=>x.textContent.replace(/\s+/g,' ')).find(t=>t.includes('welche Belege'))); console.log(c.slice(0,700));
+  await p.click('[data-ush="1"]').catch(()=>{}); await p.waitForTimeout(400);
+  const c2 = await p.$$eval('.card', a=>a.map(x=>x.textContent.replace(/\s+/g,' ')).find(t=>t.includes('welche Belege'))); console.log('NEXT:', c2.slice(0,900));
+  await p.click('[data-ush="-1"]'); await p.waitForTimeout(400); const it = await p.$$('.card .item[data-be]'); await it[it.length-1].click(); await p.waitForTimeout(400);
+  await p.click('[data-vst]'); await p.waitForTimeout(400); console.log('toggled:', (await p.textContent('#dlgBody')).includes('auf „ja“ setzen'));
+  console.log(errs); await b.close(); })();

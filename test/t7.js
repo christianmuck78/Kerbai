@@ -1,0 +1,14 @@
+const { chromium } = require('playwright'); const fs=require('fs');
+(async () => { const b = await chromium.launch(); const p = await b.newPage({viewport:{width:1280,height:1000}});
+  const errs=[]; p.on('pageerror',e=>errs.push(e.message));
+  await p.route(/cdnjs\.cloudflare\.com|cdn\.jsdelivr\.net/, route => { const u = route.request().url(); const f = u.includes('fontkit') ? '../val/fk/package/dist/fontkit.umd.min.js' : u.includes('pdf-lib') ? '../val/pdf-lib-1.17.1/package/dist/pdf-lib.min.js' : u.includes('worker') ? '../val/pdfjs-dist-3.11.174/package/build/pdf.worker.min.js' : '../val/pdfjs-dist-3.11.174/package/build/pdf.min.js'; route.fulfill({path:f, contentType:'application/javascript'}); });
+  await p.goto('http://localhost:8765/index.html'); await p.waitForTimeout(500);
+  await p.click('[data-act=ttest]'); await p.evaluate(()=>location.hash='einstellungen'); await p.waitForTimeout(300);
+  console.log('default next:', await p.textContent('#nrNext'));
+  await p.check('input[name=nrPattern][value="{JJJJ}-{MM}-{NN}"]'); await p.waitForTimeout(200); console.log('monthly next:', await p.textContent('#nrNext'));
+  await p.fill('#nrStart','47'); await p.press('#nrStart','Tab'); await p.waitForTimeout(200); console.log('start 47:', await p.textContent('#nrNext'));
+  await p.check('#nrCustomR'); await p.fill('#nrCustom','MDS-{JJ}{MM}-{NNN}'); await p.press('#nrCustom','Tab'); await p.waitForTimeout(200); console.log('custom:', await p.textContent('#nrNext'));
+  await p.check('input[name=nrPattern][value="{KDNR}-{NNN}"]'); await p.waitForTimeout(200); console.log('kdnr:', await p.textContent('#nrNext'));
+  await p.screenshot({path:'s_nr.png', fullPage:true});
+  await p.evaluate(()=>location.hash='rechnungen'); await p.waitForTimeout(200); await p.click('[data-act=newre]'); await p.fill('#r_k','Verlag Ostwind'); await p.press('#r_k','Tab'); console.log('manual form no:', await p.inputValue('#r_no'));
+  console.log(errs); await b.close(); })();
