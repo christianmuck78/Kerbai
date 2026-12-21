@@ -540,7 +540,10 @@ async function exportPrint(){
 }
 const fileName = b => `${b.datum||'ohne-datum'}_${(b.haendler||'Beleg').replace(/[^\wäöüÄÖÜß-]+/g,'-').slice(0,40)}_${bGross(b).toFixed(2).replace('.',',')}.pdf`;
 async function saveFile(filename, data, mime){
-  const dl = await getDl(); if (!dl) { toast('Herunterladen ist in dieser Ansicht nicht verfügbar.'); return false; }
+  const dl = await getDl();
+  if (!dl) { // außerhalb von Claude (z. B. GitHub Pages): normaler Browser-Download
+    try { const url = URL.createObjectURL(new Blob([data], {type:mime})); const a = document.createElement('a'); a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(url), 30000); return true; }
+    catch(e){ toast('Herunterladen ist in dieser Ansicht nicht verfügbar.'); return false; } }
   try { await dl.save({filename, data: data instanceof Uint8Array ? new Blob([data],{type:mime}) : new Blob([data],{type:mime})}); return true; }
   catch(e){ toast('Herunterladen wurde abgebrochen.'); return false; }
 }

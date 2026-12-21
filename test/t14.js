@@ -10,15 +10,15 @@ const map = u => { const m = u.match(/cdn\.jsdelivr\.net\/npm\/(.+)$/); if (!m) 
     const p = await ctx.newPage(); const errs=[]; p.on('pageerror',e=>errs.push(e.message));
     await p.addInitScript(() => { const f = window.fetch; window.fetch = (u,...a) => String(u).startsWith('data:') ? Promise.reject(new TypeError('Failed to fetch')) : f(u,...a); });
     await p.addInitScript(m => { window.__n = 0; window.__log=[];
-      const good = {lesbar:true,haendler:'Herr & Frau Rio',datum:'2026-12-11',positionen:[{satz:19,brutto:15.9}],kategorie:'Porto',betrieblich:'sicher',vorsteuer_abziehbar:true};
-      window.claude = { use: async n => (m==='usehang' && n==='sample') ? new Promise(()=>{}) : n==='sample' ? Object.assign(async()=>({text:''}),{ limits: async()=>({images: m!=='noimg'}), json: async (pr,o) => { window.__n++; const img = !!(o&&o.images); window.__log.push(img?'img':'text:'+ (pr.includes('DE61')?'IBAN!':'ok')); if(!img) window.__pr = pr.slice(-700);
+      const good = {lesbar:true,haendler:'Muster Druckerei',datum:'2026-12-11',positionen:[{satz:19,brutto:15.9}],kategorie:'Porto',betrieblich:'sicher',vorsteuer_abziehbar:true};
+      window.claude = { use: async n => (m==='usehang' && n==='sample') ? new Promise(()=>{}) : n==='sample' ? Object.assign(async()=>({text:''}),{ limits: async()=>({images: m!=='noimg'}), json: async (pr,o) => { window.__n++; const img = !!(o&&o.images); window.__log.push(img?'img':'text:'+ (pr.includes('DE00')?'IBAN!':'ok')); if(!img) window.__pr = pr.slice(-700);
         if (m==='second') { if (window.__n===1) throw {code:'upstream_error'}; return good; }
-        if (m==='upstream') { if (img) throw {code:'upstream_error'}; return {...good, haendler:'Rio (aus Text)'}; }
-        if (m==='noimg') return {...good, haendler:'Rio (Text)'};
-        if (m==='hang') { if (img) return new Promise(()=>{}); return {...good, haendler:'Rio (Text nach Timeout)'}; }
+        if (m==='upstream') { if (img) throw {code:'upstream_error'}; return {...good, haendler:'Muster (aus Text)'}; }
+        if (m==='noimg') return {...good, haendler:'Muster (Text)'};
+        if (m==='hang') { if (img) return new Promise(()=>{}); return {...good, haendler:'Muster (Text nach Timeout)'}; }
         throw {code:m}; } }) : null }; }, mode);
     await p.goto('http://localhost:8765/index.html'); await p.waitForTimeout(500);
-    const t0=Date.now(); await p.setInputFiles('#fUp', 'rio.jpg'); await p.waitForTimeout(1500); console.log(' dialog open while reading:', await p.evaluate(()=>document.querySelector('dialog').open), '| chip:', await p.evaluate(()=>document.body.innerText.includes('wird gelesen')));
+    const t0=Date.now(); await p.setInputFiles('#fUp', 'fixtures/beleg.jpg'); await p.waitForTimeout(1500); console.log(' dialog open while reading:', await p.evaluate(()=>document.querySelector('dialog').open), '| chip:', await p.evaluate(()=>document.body.innerText.includes('wird gelesen')));
     await p.waitForSelector('#bform', {timeout:150000});
     const w = await p.$('.warn'); console.log(' secs', Math.round((Date.now()-t0)/1000));
     console.log(mode, '| calls', JSON.stringify(await p.evaluate(()=>window.__log)), '| H:', await p.inputValue('#b_h'), '| D:', await p.inputValue('#b_d'), '| B:', await p.$eval('.p_b', e=>e.value).catch(()=>'-'), '|', w ? (await w.textContent()).replace(/\s+/g,' ').slice(0,160) : 'kein Hinweis', errs);
