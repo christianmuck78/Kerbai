@@ -93,6 +93,7 @@ dialog{border:0;border-radius:14px;padding:0;background:var(--card);color:var(--
 dialog::backdrop{background:rgb(0 0 0/.45)}
 .dlg{padding:20px;display:flex;flex-direction:column;gap:14px}
 .dlg header{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.thumbbtn{padding:0;border:0;background:none;cursor:zoom-in;flex:none;line-height:0}.zoomimg{padding:0;border:0;background:none;cursor:zoom-in;display:block;max-width:100%}.zoomimg.big img{max-height:none;width:100%}.zoomimg.big{cursor:zoom-out}.origv summary{cursor:pointer;font-weight:600;padding:4px 0}.origv .prev img{max-height:60vh}
 .prev{display:flex;justify-content:center;background:var(--line2);border-radius:12px;padding:12px}
 .cam video{width:100%;max-height:60vh;background:#000;border-radius:12px;display:block;object-fit:contain}
 label.btn{cursor:pointer}
@@ -617,7 +618,7 @@ function einRow(e){
   else if (e.status==='offen') act = `<button type="button" class="btn sm" data-ein="${e.id}|rechnung">Prüfen</button><button type="button" class="btn ghost sm" data-ein="${e.id}|beleg">Ist ein Beleg</button>`;
   else if (b) act = `<button type="button" class="btn ghost sm" data-be="${b.id}">Öffnen</button>${e.pdf && e.hasFile ? `<button type="button" class="btn ghost sm" data-ein="${e.id}|zurechnung">Ist eine Rechnung</button>` : ''}`;
   else if (re) act = `<button type="button" class="btn ghost sm" data-re="${re.id}">Öffnen</button>`;
-  return `<div class="item" style="cursor:default"><span class="t"><b>${esc(b?.haendler || (re ? re.nummer+' · '+re.kunde : '') || e.name)}</b><small>${sub}</small></span>${typChip}<span class="actions" style="gap:6px">${act}</span></div>`; }
+  return `<div class="item" style="cursor:default"><button type="button" class="thumbbtn" data-einview="${e.id}" aria-label="Vorschau groß anzeigen"><img class="thumb" data-inth="${e.id}" alt=""></button><span class="t"><b>${esc(b?.haendler || (re ? re.nummer+' · '+re.kunde : '') || e.name)}</b><small>${sub}</small></span>${typChip}<span class="actions" style="gap:6px">${act}</span></div>`; }
 function vEingang(){
   const E = EIN(), offen = E.filter(e=>e.status==='offen'), done = E.filter(e=>e.status!=='offen').sort((a,b)=>(b.ts||0)-(a.ts||0)).slice(0,40);
   return header('Alles an einer Stelle', 'Hochladen', '')
@@ -628,8 +629,20 @@ function vEingang(){
    + (offen.length ? `<div class="card"><h2>Zu klären · ${offen.length}</h2><div class="list">${offen.map(einRow).join('')}</div></div>` : '')
    + `<div class="card"><div class="head"><h2>Zuletzt hochgeladen</h2>${done.length?'<button class="btn ghost sm" data-act="einclear">Liste leeren</button>':''}</div><div class="list">${done.map(einRow).join('') || '<p class="empty">Noch nichts hochgeladen.</p>'}</div>
       ${done.length?'<p class="note">„Liste leeren“ entfernt nur diese Übersicht. Belege und Rechnungen bleiben.</p>':''}</div>`; }
+async function einBig(e){ const b = e.typ==='beleg' && e.ref ? S.belege.find(x=>x.id===e.ref) : null; if (b) { const u = await getImg(b.id); if (u) return u; }
+  if (e.typ==='rechnung' && e.ref && PREVC[e.ref]) return PREVC[e.ref];
+  const f = await einFile(e); if (!f) { if (e.typ==='rechnung' && e.ref) { const pb = await getImg('pdf_'+e.ref); if (pb) return (await pdfToImage(new File([unb64(pb)], 'r.pdf', {type:'application/pdf'}))).dataUrl; } return ''; }
+  return isPdf(f) ? (await pdfToImage(f)).dataUrl : await getImg('in_'+e.id); }
+async function einThumb(e){ let t = await getImg('inth_'+e.id); if (t) return t; const big = await einBig(e).catch(()=>''); if (!big) return '';
+  const im = new Image(); await new Promise(ok => { im.onload = ok; im.onerror = ok; im.src = big; }); if (!im.width) return '';
+  const k = 160 / Math.max(im.width, im.height), c = document.createElement('canvas'); c.width = Math.round(im.width*k); c.height = Math.round(im.height*k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+  t = c.toDataURL('image/jpeg', 0.8); await putImg('inth_'+e.id, t); return t; }
+function einThumbs(){ document.querySelectorAll('img[data-inth]').forEach(async el => { const e = EIN().find(x=>x.id===el.dataset.inth); const t = e ? await einThumb(e) : ''; if (t) el.src = t; }); }
+async function einView(id){ const e = EIN().find(x=>x.id===id); if (!e) return;
+  openDlg(`<header><h2>${esc(e.name||'Dokument')}</h2><button class="btn ghost" data-close>Schließen</button></header><div class="prev" id="einBig"><span class="spin"></span></div><div id="einRowBig">${einRow(e).replace('class="item"','class="item" data-big="1"').replace(/<button type="button" class="thumbbtn"[\s\S]*?<\/button>/,'')}</div>`);
+  const u = await einBig(e).catch(()=>''); const el = $('#einBig'); if (el) el.innerHTML = u ? `<button type="button" class="zoomimg" data-zoom="1" aria-label="Groß anzeigen"><img src="${u}" alt="Vorschau"></button>` : '<p class="note">Keine Vorschau vorhanden.</p>'; }
 function einAdd(o){ const e = { id:uid(), at:today(), ts:Date.now(), status:'erledigt', ...o }; EIN().push(e); if (EIN().length > 200) { const old = EIN().filter(x=>x.status!=='offen').sort((a,b)=>(a.ts||0)-(b.ts||0))[0]; if (old) einDel(old); } return e; }
-function einDel(e){ S.eingang = EIN().filter(x=>x!==e); delImg('in_'+e.id).catch(()=>{}); }
+function einDel(e){ S.eingang = EIN().filter(x=>x!==e); delImg('in_'+e.id).catch(()=>{}); delImg('inth_'+e.id).catch(()=>{}); }
 async function einBeleg(e, f){ const n = S.belege.length; await handlePhoto(f, 'upload'); const b = S.belege.length > n ? S.belege[S.belege.length-1] : null; e.typ = 'beleg'; e.status = 'erledigt'; e.ref = b ? b.id : ''; save(); }
 function vBelege(){
   const f = UI.belegFilter.toLowerCase();
@@ -749,7 +762,7 @@ function vStammdaten(){
 
 /* ---------- Dialoge ---------- */
 const dlg = $('#dlg'), dlgBody = $('#dlgBody');
-function openDlg(html){ dlgBody.innerHTML = html; if (!dlg.open) dlg.showModal(); }
+function openDlg(html){ dlgBody.innerHTML = html; if (!dlg.open) dlg.showModal(); if (html.includes('data-invprev')) setTimeout(invPrevFill, 0); }
 function closeDlg(){ camStop(); if (dlg.open) dlg.close(); }
 /* ---------- Kamera: Live-Bild im Browser, sonst Foto über die Dateiauswahl ---------- */
 let camStream = null;
@@ -1299,7 +1312,7 @@ async function handleInvoicePdf(file){
   const local = bankLocal(t.text);
   let j = null, msg = ''; const loc = invLocal(local.red);
   try { j = await readInvoiceWithClaude(local.red); if (j && !invFits(mergeInv(j, loc)) && !invFits(loc)) { const j2 = await readInvoiceWithClaude(local.red + '\n\nHinweis: Ein erster Versuch ergab Positionen, deren Summe nicht zur Nettosumme passt. Bitte jede Zeile der Leistungstabelle genau prüfen.').catch(()=>null); if (j2 && invFits(mergeInv(j2, loc))) j = j2; } }
-  catch(e){ const er = aiErr(e); msg = er.text + ' Die App hat die Rechnung deshalb auf dem Gerät gelesen. Bitte die Angaben prüfen. (Fehlercode: ' + er.code + ')'; }
+  catch(e){ const er = aiErr(e); msg = er.code === 'none' ? 'Die App hat die Rechnung auf dem Gerät gelesen, ohne Claude. Bitte die Angaben mit dem Original unten vergleichen.' : er.text + ' Die App hat die Rechnung deshalb auf dem Gerät gelesen. Bitte die Angaben prüfen. (Fehlercode: ' + er.code + ')'; }
   j = mergeInv(j, loc);
   const r = Object.assign({ id:'', quelle:'pdf', pdfName:file.name, bezahltAm:'', weg:'' }, fromClaude(j||{}, local));
   const k = kFind(r.kunde, r.kUstid); if (k) { r.kundeId = k.id; r.behoerde = !!k.behoerde; if (!r.leitweg) r.leitweg = k.leitweg||''; }
@@ -1307,6 +1320,14 @@ async function handleInvoicePdf(file){
   pendingPdf = { bytes, name:file.name };
   UI.eDraft = r; openPruefung(r, msg);
 }
+const PREVC = {};
+async function invPrevFill(){ const el = document.querySelector('[data-invprev]'); if (!el) return; const key = el.dataset.invprev;
+  try { let u = key !== 'neu' ? PREVC[key] : (UI.curInvFile && PREVC[UI.curInvFile.name + UI.curInvFile.size]);
+    if (!u) { let f = null; if (key === 'neu') f = UI.curInvFile; else { const b = await getImg('pdf_'+key); if (b) f = new File([unb64(b)], 'r.pdf', {type:'application/pdf'}); }
+      if (!f) { el.innerHTML = '<p class="note">Kein PDF gespeichert.</p>'; return; }
+      u = (await pdfToImage(f)).dataUrl; PREVC[key === 'neu' ? f.name + f.size : key] = u; }
+    const cur = document.querySelector(`[data-invprev="${key}"]`); if (cur) cur.innerHTML = `<button type="button" class="zoomimg" data-zoom="1" aria-label="Groß anzeigen"><img src="${u}" alt="Erste Seite der Rechnung"></button>`;
+  } catch(_){ el.innerHTML = '<p class="note">Vorschau nicht möglich.</p>'; } }
 function openPruefung(r, msg=''){
   eApply(r); const c = eChecks(r); const locked = !!r.zugferdAm;
   const row = (l,a,b,st) => `<tr><td>${l}</td><td>${esc(a)||'–'}</td><td>${esc(b)||'–'}</td><td>${st}</td></tr>`;
@@ -1320,6 +1341,7 @@ function openPruefung(r, msg=''){
   const ready = !c.E.length;
   openDlg(`<header><h2>${r.id?'Rechnung '+esc(r.nummer):'Rechnung prüfen'}</h2><button class="btn ghost" data-close>Schließen</button></header>${!r.id && UI.curInvFile ? `<p class="note">Als deine eigene Rechnung eingeordnet. Falsch? <button type="button" class="btn ghost sm" data-act="asbeleg">Ist ein fremder Beleg</button></p>` : ''}${r.id && RQ.length ? `<div class="sig s-y"><div class="dot" aria-hidden="true">●</div><div style="flex:1"><b style="font-size:15px">Noch ${RQ.length} hochgeladene Rechnung(en) zu prüfen</b></div><button class="btn sm" data-act="renext">Nächste Rechnung</button></div>` : ''}
     ${msg?`<div class="warn">${esc(msg)}</div>`:''}
+    ${(r.id || UI.curInvFile) ? `<details class="origv" open><summary>Original-PDF ansehen</summary><div class="prev" data-invprev="${r.id||'neu'}"><span class="spin"></span></div></details>` : ''}
     ${locked?`<div class="sig s-g"><div><b style="font-size:15px">✓ E-Rechnung erstellt am ${dDE(r.zugferdAm)}</b><small>Die Angaben sind jetzt gesperrt. Für Änderungen schreibst du eine Korrektur- oder Stornorechnung.</small></div></div>`:''}
     <div class="sig ${ready?'s-g':'s-r'}" style="flex-wrap:wrap"><div style="flex:1 1 240px"><b style="font-size:15px">${ready?'✓ Bereit für die E-Rechnung':`▲ ${c.E.length} ${c.E.length===1?'Punkt muss':'Punkte müssen'} geklärt werden`}</b><small>${ready?(c.W.length?`${c.W.length} Hinweis${c.W.length===1?'':'e'} beachten.`:'Alle Prüfungen bestanden.'):'Korrigiere die Rechnung in InDesign und lade sie neu hoch, oder passe den Kundenstamm an.'}</small></div></div>
     <div class="list" style="gap:6px">${c.E.map(x=>`<div class="item" style="cursor:default"><span class="chip c-r">▲ Fehler</span><span class="t"><small style="color:var(--ink)">${esc(x)}</small></span></div>`).join('')}
@@ -1967,6 +1989,7 @@ function render(){
   let html = views[r]();
   if (!storeOk) html = `<div class="warn">Dieser Browser erlaubt hier keinen dauerhaften Speicher. Deine Eingaben gehen beim Schließen verloren. Lade vorher unter „Export &amp; Sicherung“ eine Sicherung herunter.</div>` + html;
   $('#view').innerHTML = html;
+  einThumbs();
   document.querySelectorAll('img[data-img]').forEach(async el => { const s = await getImg(el.dataset.img); if (s) el.src = s; else el.replaceWith(Object.assign(document.createElement('span'),{className:'thumb'})); });
 }
 function rerenderList(){ const f = UI.belegFilter.toLowerCase(); const list = S.belege.filter(b => !f || [b.haendler,b.kategorie,b.datum].join(' ').toLowerCase().includes(f)).sort((a,b)=>(b.datum||'').localeCompare(a.datum||'')); $('#bList').innerHTML = list.map(beRow).join('') || '<p class="empty">Keine Treffer.</p>'; document.querySelectorAll('#bList img[data-img]').forEach(async el => { const s = await getImg(el.dataset.img); if (s) el.src = s; }); }
@@ -1988,7 +2011,9 @@ document.addEventListener('click', async e => {
   if (ds.sbskip) { const [tid,key] = ds.sbskip.split('|'); const t = SB().find(x=>x.id===tid); (t.skip ||= {})[key] = true; save(); closeDlg(); render(); return toast('Übersprungen.'); }
   if (ds.re) return openReAny(ds.re);
   if (ds.ku) return openKunde(ds.ku);
-  if (ds.ein) { const [id, what] = ds.ein.split('|'); const e = EIN().find(x=>x.id===id); if (!e) return; const f = await einFile(e);
+  if (ds.einview) return einView(ds.einview);
+  if (ds.zoom) { t.classList.toggle('big'); return; }
+  if (ds.ein) { if (t.closest('[data-big]')) closeDlg(); const [id, what] = ds.ein.split('|'); const e = EIN().find(x=>x.id===id); if (!e) return; const f = await einFile(e);
     if (!f) return toast('Die Datei ist nicht mehr gespeichert. Bitte neu hochladen.');
     if (what === 'beleg') { e.why = 'von dir als Beleg markiert'; await einBeleg(e, f); render(); return; }
     if (what === 'zurechnung') { const b = S.belege.find(x=>x.id===e.ref); if (b) { S.belege = S.belege.filter(x=>x!==b); await delImg(b.id); } e.typ = 'rechnung'; e.status = 'offen'; e.ref = ''; e.why = 'von dir als Rechnung markiert'; save(); render(); }
