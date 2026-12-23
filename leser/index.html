@@ -1205,13 +1205,16 @@ function invLocal(text){
   // Kunde: zuerst im Kundenstamm suchen (Name steht im Text)
   const fl = x => String(x||'').toUpperCase().replace(/[^A-Z0-9ÄÖÜ]/g,''), TF = fl(T), own = fl(P().firma);
   const kk = K().filter(k => fl(k.name).length >= 4 && TF.includes(fl(k.name)) && fl(k.name) !== own).sort((a,b)=>fl(b.name).length - fl(a.name).length)[0];
-  if (kk) Object.assign(o.kunde, { name:kk.name, zusatz:kk.zusatz||'', strasse:kk.strasse||'', plz:kk.plz||'', ort:kk.ort||'', land:kk.land||'DE', ustid:kk.ustid||'', kundennummer:o.kunde.kundennummer || kk.kdnr || '' });
-  else { const col = x => x.split(/\s{2,}/)[0];
+  { const col = x => x.split(/\s{2,}/)[0];
     const iP = L.findIndex(x => !/[·|]/.test(x) && /^(?:D-)?\d{5}\s+\S/.test(col(x)) && !(P().plz && col(x).startsWith(P().plz)));
     if (iP > 0) { const pm = col(L[iP]).match(/^(?:D-)?(\d{5})\s+(.+)$/); o.kunde.plz = pm[1]; o.kunde.ort = pm[2].trim();
       const up = []; for (let i = iP-1; i >= 0 && up.length < 3; i--) { const c = col(L[i]); if (/[·|]/.test(L[i]) || !c) break; up.unshift(c); }
       if (up.length && /\d/.test(up[up.length-1])) o.kunde.strasse = up.pop();
       if (up.length) { o.kunde.name = up.length > 1 && /^(z\.?\s?Hd|Herr|Frau|Abt|Buchhaltung)/i.test(up[up.length-1]) ? up[0] : up[0]; if (up.length > 1) o.kunde.zusatz = up.slice(1).join(', '); } } }
+  // Anschrift so, wie sie im PDF steht (damit Abweichungen zum Kundenstamm auffallen); der Kundenstamm hilft nur beim Namen und bei Lücken
+  if (kk) { const pdfName = o.kunde.name; if (!pdfName || TF.includes(fl(kk.name)) && fl(pdfName) !== fl(kk.name) && fl(kk.name).includes(fl(pdfName)) === false && !fl(pdfName).includes(fl(kk.name))) o.kunde.name = kk.name;
+    if (!o.kunde.strasse && !o.kunde.plz) Object.assign(o.kunde, { strasse:kk.strasse||'', plz:kk.plz||'', ort:kk.ort||'', zusatz:o.kunde.zusatz || kk.zusatz || '' });
+    o.kunde.land = kk.land || 'DE'; if (!o.kunde.ustid) o.kunde.ustid = kk.ustid || ''; if (!o.kunde.kundennummer) o.kunde.kundennummer = kk.kdnr || ''; }
   // Positionen zwischen Tabellenkopf und Summenblock
   const iH = L.findIndex(x => /\b(Menge|Anzahl|Std\.?|Einzelpreis|E-Preis|Einheit)\b.*\b(Preis|Betrag|Summe|Gesamt)\b|^(Pos\.?|Beschreibung|Leistung|Bezeichnung|Artikel)\b.*(Betrag|Preis|Summe|Gesamt)/i);
   let iE = L.findIndex((x,i) => i > iH && /Summe\s+netto|Netto\s?(?:summe|betrag)|Zwischensumme|Gesamt\s?netto|^netto\b|^Summe\b|Umsatzsteuer|USt\.?\s|MwSt/i.test(x)); if (iE < 0) iE = L.length;
@@ -1254,6 +1257,7 @@ function eSum(r){
 }
 const grpDl = () => `<datalist id="grpDl">${[...new Set([...(S.katalog||[]).map(e=>e.gruppe), ...S.rechnungen.flatMap(r=>(r.pos||[]).map(p=>p.gruppe))].filter(Boolean))].map(g=>`<option value="${esc(g)}">`).join('')}</datalist>`;
 function eApply(r){ const s = eSum(r); r.netto19 = s.g[19]?.basis || 0; r.netto7 = s.g[7]?.basis || 0; r.netto0 = s.g[0]?.basis || 0; }
+const eKey = t => { let h = 0; for (const ch of String(t)) h = (h * 31 + ch.codePointAt(0)) | 0; return 'k' + (h >>> 0).toString(36); };
 function eChecks(r){
   const E = [], W = [], OK = []; const p = P(); const k = r.kundeId ? K().find(x=>x.id===r.kundeId) : null; const s = eSum(r);
   const need = (cond, msg, list=E) => { if (cond) OK.push(msg.ok); else list.push(msg.bad); };
@@ -1301,7 +1305,9 @@ function eChecks(r){
     need(!!(k && k.email), {ok:'E-Mail-Adresse der Behörde hinterlegt', bad:'Für die XRechnung braucht der Kunde eine E-Mail-Adresse im Kundenstamm.'});
     if (!r.ibanLocal) E.push('Eine XRechnung braucht eine Bankverbindung. Im PDF wurde keine gültige IBAN gefunden.');
   }
-  return { E, W, OK, diff, k, s };
+  // Einzeln akzeptierte Fehler zählen nicht mehr als offen (je Rechnung gespeichert)
+  const acc = r.akzeptiert || {}, A = E.filter(x => acc[eKey(x)]);
+  return { E: E.filter(x => !acc[eKey(x)]), A, W, OK, diff, k, s };
 }
 let pendingPdf = null; // { bytes, name } bis zum Speichern
 async function handleInvoicePdf(file){
@@ -1344,8 +1350,9 @@ function openPruefung(r, msg=''){
     ${msg?`<div class="warn">${esc(msg)}</div>`:''}
     ${(r.id || UI.curInvFile) ? `<details class="origv" open><summary>Original-PDF ansehen</summary><div class="prev" data-invprev="${r.id||'neu'}"><span class="spin"></span></div></details>` : ''}
     ${locked?`<div class="sig s-g"><div><b style="font-size:15px">✓ E-Rechnung erstellt am ${dDE(r.zugferdAm)}</b><small>Die Angaben sind jetzt gesperrt. Für Änderungen schreibst du eine Korrektur- oder Stornorechnung.</small></div></div>`:''}
-    <div class="sig ${ready?'s-g':'s-r'}" style="flex-wrap:wrap"><div style="flex:1 1 240px"><b style="font-size:15px">${ready?'✓ Bereit für die E-Rechnung':`▲ ${c.E.length} ${c.E.length===1?'Punkt muss':'Punkte müssen'} geklärt werden`}</b><small>${ready?(c.W.length?`${c.W.length} Hinweis${c.W.length===1?'':'e'} beachten.`:'Alle Prüfungen bestanden.'):'Korrigiere die Rechnung in InDesign und lade sie neu hoch, oder passe den Kundenstamm an.'}</small></div></div>
-    <div class="list" style="gap:6px">${c.E.map(x=>`<div class="item" style="cursor:default"><span class="chip c-r">▲ Fehler</span><span class="t"><small style="color:var(--ink)">${esc(x)}</small></span></div>`).join('')}
+    <div class="sig ${ready?'s-g':'s-r'}" style="flex-wrap:wrap"><div style="flex:1 1 240px"><b style="font-size:15px">${ready?(c.A.length?'✓ Bereit, mit akzeptierten Fehlern':'✓ Bereit für die E-Rechnung'):`▲ ${c.E.length} ${c.E.length===1?'Punkt muss':'Punkte müssen'} geklärt werden`}</b><small>${ready?(c.A.length?`${c.A.length} Fehler von dir akzeptiert. Die Rechnung wird trotzdem gebucht. Eine E-Rechnung damit kann bei der Prüfung beim Empfänger abgelehnt werden.`:c.W.length?`${c.W.length} Hinweis${c.W.length===1?'':'e'} beachten.`:'Alle Prüfungen bestanden.'):'Korrigiere die Rechnung in InDesign und lade sie neu hoch, oder passe den Kundenstamm an. Oder akzeptiere einen Punkt einzeln, wenn er so stimmt.'}</small></div></div>
+    <div class="list" style="gap:6px">${c.E.map(x=>`<div class="item" style="cursor:default"><span class="chip c-r">▲ Fehler</span><span class="t"><small style="color:var(--ink)">${esc(x)}</small></span>${locked?'':`<button type="button" class="btn ghost sm" data-eacc="${eKey(x)}">Akzeptieren</button>`}</div>`).join('')}
+      ${c.A.map(x=>`<div class="item" style="cursor:default;opacity:.75"><span class="chip c-n">✓ akzeptiert</span><span class="t"><small style="color:var(--ink)">${esc(x)}</small></span>${locked?'':`<button type="button" class="btn ghost sm" data-eacc="${eKey(x)}">Rückgängig</button>`}</div>`).join('')}
       ${c.W.map(x=>`<div class="item" style="cursor:default"><span class="chip c-y">● Hinweis</span><span class="t"><small style="color:var(--ink)">${esc(x)}</small></span></div>`).join('')}
       <details><summary class="note" style="cursor:pointer">✓ ${c.OK.length} Prüfungen bestanden</summary><ul class="note" style="margin:6px 0 0 18px">${c.OK.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></details></div>
     <fieldset ${locked?'disabled':''} style="border:0;padding:0;margin:0;display:grid;gap:14px;min-width:0">
@@ -2012,6 +2019,7 @@ document.addEventListener('click', async e => {
   if (ds.sbskip) { const [tid,key] = ds.sbskip.split('|'); const t = SB().find(x=>x.id===tid); (t.skip ||= {})[key] = true; save(); closeDlg(); render(); return toast('Übersprungen.'); }
   if (ds.re) return openReAny(ds.re);
   if (ds.ku) return openKunde(ds.ku);
+  if (ds.eacc) { const r = readEdit(eCur()); const a = (r.akzeptiert ||= {}); if (a[ds.eacc]) delete a[ds.eacc]; else a[ds.eacc] = today(); const sy = dlg.scrollTop; if (r.id) { const i = S.rechnungen.findIndex(x=>x.id===r.id); if (i >= 0) S.rechnungen[i].akzeptiert = { ...a }; save(); } openPruefung(r); dlg.scrollTop = sy; return; }
   if (ds.einview) return einView(ds.einview);
   if (ds.zoom) { t.classList.toggle('big'); return; }
   if (ds.ein) { if (t.closest('[data-big]')) closeDlg(); const [id, what] = ds.ein.split('|'); const e = EIN().find(x=>x.id===id); if (!e) return; const f = await einFile(e);
