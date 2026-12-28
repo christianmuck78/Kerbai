@@ -689,8 +689,14 @@ function vEingang(){
       ${done.length?'<p class="note">„Liste leeren“ entfernt nur diese Übersicht. Belege und Rechnungen bleiben.</p>':''}</div>`; }
 /* Ordner als Quelle: in Chrome und Edge am Computer merkt sich die App den Ordner, sonst wählst du ihn jedes Mal */
 const DIR_OK = typeof window.showDirectoryPicker === 'function' && !window.claude && window.top === window.self;
-let DIRH = null, DIRPERM = '';
-async function dirLoad(){ if (!DIR_OK || DIRH) return; try { const h = await tx('img','readonly',s=>s.get('dirhandle_'+(TEN.current||''))); if (h && h.kind === 'directory') { DIRH = h; DIRPERM = await h.queryPermission({mode:'read'}); } } catch(_){} }
+// Ordner auf diesem Gerät: mehrere, jeder mit eigenem Zugriff (nur Chrome/Edge am Computer merken sich Ordner)
+let DIRS = null; // [{ h, perm, at }]
+const dirKey = () => 'dirhandles_' + (TEN.current||'');
+async function dirLoad(){ if (!DIR_OK || DIRS) return; DIRS = []; try { let l = await tx('img','readonly',s=>s.get(dirKey()));
+    if (!l) { const h = await tx('img','readonly',s=>s.get('dirhandle_'+(TEN.current||''))); if (h && h.kind === 'directory') l = [{ h, at: ST().ordner?.at || '' }]; }
+    for (const x of (l||[])) if (x && x.h && x.h.kind === 'directory') DIRS.push({ h:x.h, at:x.at||'', perm: await x.h.queryPermission({mode:'read'}) }); } catch(_){} }
+async function dirSave(){ try { await tx('img','readwrite',s=>s.put(DIRS.map(x=>({ h:x.h, at:x.at })), dirKey())); } catch(_){} }
+const flRow = (name, meta, delAttr) => `<span style="display:flex;align-items:center;gap:6px;margin-top:4px"><span style="flex:1;min-width:0">${ico('M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z',16)} <b style="color:var(--ink)">${esc(name)}</b>${meta?` · ${meta}`:''}</span><button type="button" class="btn ghost sm" ${delAttr} aria-label="Ordner ${esc(name)} entfernen" style="min-height:32px;padding:0 8px">Entfernen</button></span>`;
 /* Dropbox: direkte Anbindung per OAuth mit PKCE (ohne Server, ohne App-Secret, nur Leserechte). Tokens bleiben in diesem Browser. */
 const DBX_REDIRECT = location.origin + location.pathname.replace(/index\.html$/, '');
 const DBX = () => (ST().dropbox ||= { appKey:'', folders:[] });
@@ -726,13 +732,14 @@ async function dbxDownload(path, name){ const tok = await dbxAccess(); const res
 async function dbxPick(path){ openDlg(`<header><h2>Dropbox-Ordner wählen</h2><button class="btn ghost" data-close>Schließen</button></header><p><span class="spin"></span> Ordner werden geladen …</p>`);
   try { let j = await dbxApi('files/list_folder', { path, recursive:false, include_deleted:false, limit:500 }); const dirs = j.entries.filter(e=>e['.tag']==='folder'); while (j.has_more && dirs.length < 1000) { j = await dbxApi('files/list_folder/continue', { cursor:j.cursor }); dirs.push(...j.entries.filter(e=>e['.tag']==='folder')); }
     dirs.sort((a,b)=>a.name.localeCompare(b.name,'de')); const up = path ? path.split('/').slice(0,-1).join('/') : null; const added = DBX().folders.some(f=>f.path.toLowerCase()===path.toLowerCase());
-    openDlg(`<header><h2>Dropbox-Ordner wählen</h2><button class="btn ghost" data-close>Fertig</button></header><p class="note" style="margin:0">Aktuell: <b>${esc(path || 'Dropbox (oberste Ebene)')}</b></p>
+    openDlg(`<header><h2>Dropbox-Ordner wählen</h2><button class="btn ghost" data-close>Fertig</button></header><p class="note" style="margin:0">Aktuell: <b>${esc(path || 'Dropbox (oberste Ebene)')}</b>. Öffne einen Ordner und tippe „Diesen Ordner anbinden“. Du kannst nacheinander mehrere anbinden.</p>
       <div class="actions">${up !== null ? `<button class="btn ghost sm" data-dbxgo="${esc(up)}">‹ Zurück</button>` : ''}${path ? (added ? '<span class="chip c-g">✓ ist angebunden</span>' : `<button class="btn sm" data-dbxadd="${esc(path)}">Diesen Ordner anbinden</button>`) : ''}</div>
-      <div class="list" style="gap:6px;max-height:50vh;overflow:auto">${dirs.map(d=>`<button type="button" class="item" data-dbxgo="${esc(d.path_display)}" style="min-height:44px">${ico('M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z')}<span class="t"><b>${esc(d.name)}</b></span></button>`).join('') || '<p class="empty">Keine Unterordner.</p>'}</div>`);
+      <div class="list" style="gap:6px;max-height:50vh;overflow:auto">${dirs.map(d=>`<button type="button" class="item" data-dbxgo="${esc(d.path_display)}" style="min-height:44px">${ico('M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z')}<span class="t"><b>${esc(d.name)}</b></span>${DBX().folders.some(f=>f.path.toLowerCase()===d.path_display.toLowerCase())?'<span class="chip c-g">✓ angebunden</span>':''}</button>`).join('') || '<p class="empty">Keine Unterordner.</p>'}</div>`);
   } catch(e){ openDlg(`<header><h2>Dropbox</h2><button class="btn ghost" data-close>Schließen</button></header><p>${esc(e.message)}</p>`); } }
 async function dbxAdd(path, alles){ const f = { path, name: path.split('/').pop(), cursor:'', added: today() };
   if (!alles) { try { f.cursor = (await dbxApi('files/list_folder/get_latest_cursor', { path, recursive:true, include_deleted:false })).cursor; } catch(e){ return toast('Ordner nicht lesbar: ' + e.message); } }
-  DBX().folders.push(f); save(); closeDlg(); render(); toast(alles ? `„${f.name}“ angebunden. Vorhandene Dateien werden jetzt übernommen.` : `„${f.name}“ angebunden. Ab jetzt kommen neue Dateien automatisch.`); if (alles) dbxScan(false); }
+  DBX().folders.push(f); save(); render(); toast(alles ? `„${f.name}“ angebunden. Vorhandene Dateien werden jetzt übernommen.` : `„${f.name}“ angebunden. Du kannst gleich weitere Ordner wählen.`);
+  if (alles) { closeDlg(); dbxScan(false); } else dbxPick(path.split('/').slice(0,-1).join('/')); }
 const DBX_MAX = 15e6;
 async function dbxScan(auto){ if (DBXBUSY || !DBX().folders.length) return; if (!await dbxTokLoad()) { if (!auto) toast('Bitte zuerst mit Dropbox verbinden.'); return; }
   DBXBUSY = true; if (location.hash === '#eingang') render(); const files = [], seen = (S.folderSeen ||= {}); let big = 0;
@@ -753,8 +760,8 @@ function dbxSource(){ const d = DBX(), connected = !!DBXTOK;
   if (window.claude) return { info:'Die Dropbox-Anbindung gibt es nur in der Kontor-App auf GitHub, weil Claude-Artefakte keine Verbindung zu fremden Servern aufbauen dürfen.', acts:'' };
   if (!d.appKey || !connected) return { info: d.appKey ? 'App-Schlüssel ist eingetragen. Jetzt einmal bei Dropbox anmelden.' : 'Ordner wie „Belege 2026“ direkt aus deiner Dropbox anbinden, auch mehrere. Die App holt nur neue Dateien.', acts: d.appKey ? `<button class="btn sm" data-act="dbxconnect">Mit Dropbox verbinden</button><button class="btn ghost sm" data-act="dbxsetup">Einrichtung</button>` : `<button class="btn sec sm" data-act="dbxsetup">Einrichten</button>` };
   const last = Math.max(0, ...d.folders.map(f=>f.at||0));
-  return { info: `${d.account ? esc(d.account) + ' · ' : ''}${d.folders.length ? d.folders.map(f=>`<span class="chip c-n" style="margin:2px 4px 0 0">${esc(f.name)} <button type="button" class="btn ghost sm" data-dbxdel="${esc(f.path)}" aria-label="Ordner ${esc(f.name)} entfernen" style="min-height:0;padding:0 4px">×</button></span>`).join('') : 'Noch kein Ordner angebunden.'}${last ? `<br>zuletzt geprüft ${new Date(last).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'})}` : ''}`,
-    acts: `${d.folders.length ? `<button class="btn sm" data-act="dbxscan" ${DBXBUSY?'disabled':''}>${DBXBUSY ? '<span class="spin" style="width:14px;height:14px"></span> Wird geprüft …' : 'Jetzt prüfen'}</button>` : ''}<button class="btn ${d.folders.length?'ghost':'sec'} sm" data-act="dbxpick">+ Ordner</button><button class="btn ghost sm" data-act="dbxsetup">Einrichtung</button>` }; }
+  return { info: `${d.account ? esc(d.account) + ' · ' : ''}${d.folders.length ? `${d.folders.length} Ordner${last ? `, zuletzt geprüft ${new Date(last).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'})}` : ''}` + d.folders.map(f=>flRow(f.name, esc(f.path.split('/').slice(1,-1).join(' / ')), `data-dbxdel="${esc(f.path)}"`)).join('') : 'Noch kein Ordner angebunden. Du kannst mehrere anbinden, zum Beispiel einen pro Quartal.'}`,
+    acts: `${d.folders.length ? `<button class="btn sm" data-act="dbxscan" ${DBXBUSY?'disabled':''}>${DBXBUSY ? '<span class="spin" style="width:14px;height:14px"></span> Wird geprüft …' : 'Jetzt prüfen'}</button>` : ''}<button class="btn ${d.folders.length?'ghost':'sec'} sm" data-act="dbxpick">+ Ordner hinzufügen</button><button class="btn ghost sm" data-act="dbxsetup">Einrichtung</button>` }; }
 function dbxSetup(){ const d = DBX();
   openDlg(`<header><h2>Dropbox einrichten</h2><button class="btn ghost" data-close>Schließen</button></header>
     <p>Einmalig legst du in Dropbox eine eigene kleine App an. So läuft alles direkt zwischen deinem Browser und deiner Dropbox, ohne fremden Server.</p>
@@ -766,24 +773,30 @@ function dbxSetup(){ const d = DBX();
     <label>App key<input id="dbx_key" value="${esc(d.appKey||'')}" autocomplete="off" spellcheck="false"></label>
     <div class="actions"><button class="btn" data-act="dbxsavekey">Speichern und verbinden</button>${DBXTOK ? '<button class="btn ghost" data-act="dbxlogout">Dropbox trennen</button>' : ''}</div>
     <p class="note">Die App liest nur. Die Anmeldung bleibt in diesem Browser gespeichert. Auf jedem weiteren Gerät meldest du dich einmal an.</p>`); }
-function folderInfo(){ const f = ST().ordner; if (DIR_OK) return DIRH ? `${esc(DIRH.name)}${f?.at ? ' · zuletzt eingelesen ' + dDE(f.at) : ''}${DIRPERM==='granted' ? '' : ' · Zugriff beim nächsten Einlesen bestätigen'}` : 'Ein Ordner auf dem Computer. Die App merkt sich den Ordner und liest nur neue Dateien.';
+function folderInfo(){ const f = ST().ordner; if (DIR_OK) return DIRS && DIRS.length ? `${DIRS.length} Ordner, die App liest nur neue Dateien.` + DIRS.map((x,i) => flRow(x.h.name, `${x.at ? 'zuletzt ' + dDE(x.at) : 'noch nicht eingelesen'}${x.perm==='granted' ? '' : ', Zugriff beim Einlesen bestätigen'}`, `data-dirdel="${i}"`)).join('') : 'Ordner auf dem Computer, auch mehrere, zum Beispiel einer pro Quartal. Die App merkt sich die Ordner und liest nur neue Dateien.';
   return `Ordner wählen, die App übernimmt nur Dateien, die neu sind.${f?.name ? ' Zuletzt: ' + esc(f.name) : ''} Dieser Browser kann sich den Ordner nicht merken, das geht nur in Chrome oder Edge am Computer.`; }
-function folderActs(){ if (DIR_OK) return DIRH ? `<button class="btn sm" data-act="dirscan">Neue Dateien einlesen</button><button class="btn ghost sm" data-act="dirpick">Anderer Ordner</button>` : `<button class="btn sec sm" data-act="dirpick">Ordner festlegen</button>`;
+function folderActs(){ if (DIR_OK) return DIRS && DIRS.length ? `<button class="btn sm" data-act="dirscan">Neue Dateien einlesen</button><button class="btn ghost sm" data-act="dirpick">+ Ordner hinzufügen</button>` : `<button class="btn sec sm" data-act="dirpick">+ Ordner hinzufügen</button>`;
   return `<button class="btn sec sm" data-act="dirinput">Ordner wählen</button>`; }
 const DIR_EXT = /\.(pdf|jpe?g|png|heic|webp|eml)$/i;
 async function dirFiles(h, depth = 0, path = ''){ const out = []; for await (const [name, ent] of h.entries()) { if (name.startsWith('.')) continue;
     if (ent.kind === 'file' && DIR_EXT.test(name)) { const f = await ent.getFile(); out.push(Object.assign(f, { _path: path + name })); } else if (ent.kind === 'directory' && depth < 2) out.push(...await dirFiles(ent, depth + 1, path + name + '/')); } return out; }
-async function dirImport(files, name){ const seen = (S.folderSeen ||= {}); const neu = files.filter(f => DIR_EXT.test(f.name) && !seen[eKey([f._path || f.webkitRelativePath || f.name, f.size, f.lastModified].join('|'))]);
+async function dirImport(files, name, quiet){ const seen = (S.folderSeen ||= {}); const neu = files.filter(f => DIR_EXT.test(f.name) && !seen[eKey([f._path || f.webkitRelativePath || f.name, f.size, f.lastModified].join('|'))]);
   for (const f of neu) seen[eKey([f._path || f.webkitRelativePath || f.name, f.size, f.lastModified].join('|'))] = today();
   ST().ordner = { name, at: today() }; save();
-  if (!neu.length) { render(); return toast(`Keine neuen Dateien in „${name}“.`); }
-  await handleUploads(neu); }
-async function dirScan(pick){ try {
-    if (pick || !DIRH) { DIRH = await window.showDirectoryPicker({ id:'kontor-belege', mode:'read' }); await tx('img','readwrite',s=>s.put(DIRH, 'dirhandle_'+(TEN.current||''))); }
-    DIRPERM = await DIRH.queryPermission({mode:'read'}); if (DIRPERM !== 'granted') DIRPERM = await DIRH.requestPermission({mode:'read'});
-    if (DIRPERM !== 'granted') return toast('Ohne Zugriff kann die App den Ordner nicht lesen.');
-    openDlg(`<header><h2>Ordner wird gelesen</h2></header><p><span class="spin"></span> ${esc(DIRH.name)} …</p>`); const files = await dirFiles(DIRH); closeDlg(); await dirImport(files, DIRH.name);
-  } catch(e){ closeDlg(); if (e && e.name === 'AbortError') return; toast('Der Ordner konnte nicht gelesen werden: ' + (e.message || e)); } }
+  if (!neu.length) { render(); if (!quiet) toast(`Keine neuen Dateien in „${name}“.`); return 0; }
+  await handleUploads(neu); return neu.length; }
+async function dirScan(pick){ await dirLoad(); let list;
+  try { if (pick || !DIRS.length) { const h = await window.showDirectoryPicker({ id:'kontor-belege', mode:'read' });
+      for (const x of DIRS) if (await x.h.isSameEntry(h)) { toast(`„${h.name}“ ist schon angebunden.`); list = [x]; break; }
+      if (!list) { const x = { h, at:'', perm:'' }; DIRS.push(x); await dirSave(); list = [x]; } }
+    else list = DIRS.slice();
+    const files = [], names = [];
+    for (const x of list) { x.perm = await x.h.queryPermission({mode:'read'}); if (x.perm !== 'granted') x.perm = await x.h.requestPermission({mode:'read'});
+      if (x.perm !== 'granted') { toast(`Ohne Zugriff kann die App „${x.h.name}“ nicht lesen.`); continue; }
+      openDlg(`<header><h2>Ordner wird gelesen</h2></header><p><span class="spin"></span> ${esc(x.h.name)} …</p>`);
+      files.push(...(await dirFiles(x.h)).map(f => Object.assign(f, { _path: x.h.name + '/' + f._path }))); names.push(x.h.name); x.at = today(); }
+    await dirSave(); closeDlg(); if (names.length) await dirImport(files, names.join(', ')); else render();
+  } catch(e){ closeDlg(); if (e && e.name === 'AbortError') return render(); toast('Der Ordner konnte nicht gelesen werden: ' + (e.message || e)); } }
 async function einBig(e){ const b = e.typ==='beleg' && e.ref ? S.belege.find(x=>x.id===e.ref) : null; if (b) { const u = await getImg(b.id); if (u) return u; }
   if (e.typ==='rechnung' && e.ref && PREVC[e.ref]) return PREVC[e.ref];
   const f = await einFile(e); if (!f) { if (e.typ==='rechnung' && e.ref) { const pb = await getImg('pdf_'+e.ref); if (pb) return (await pdfToImage(new File([unb64(pb)], 'r.pdf', {type:'application/pdf'}))).dataUrl; } return ''; }
@@ -2196,7 +2209,7 @@ async function restoreFrom(j, pw){
 function render(){
   if (LESER) { document.body.classList.add('leser'); $('#view').innerHTML = vLeser(); return; }
   let route = (location.hash.slice(1) || 'uebersicht'); if (route === 'vorrat') route = 'belege'; if (route === 'mailbox') route = 'eingang'; const r = NAV.some(n=>n[0]===route) ? route : 'uebersicht';
-  if (r === 'eingang') dirLoad().then(() => { if (DIRH && location.hash === '#eingang' && !UI._dirShown) { UI._dirShown = true; render(); } });
+  if (r === 'eingang') dirLoad().then(() => { if (DIRS && DIRS.length && location.hash === '#eingang' && !UI._dirShown) { UI._dirShown = true; render(); } });
   if (r !== 'rechnungen') UI.rsel = null; if (r !== 'belege') UI.sel = null;
   const TT = tasks(); const badge = k => k==='belege' ? TT.filter(t=>t.area==='belege').length : k==='rechnungen' ? TT.filter(t=>t.area==='rechnungen').length : k==='eingang' ? EIN().filter(e=>e.status==='offen').length : 0;
   $('#sideLinks').innerHTML = NAV.map(([k,l,d])=>`<a href="#${k}"${k===r?' aria-current="page"':''}>${ico(d)}<span>${tr(l)}</span>${badge(k)?`<span class="badge">${badge(k)}</span>`:''}</a>`).join('');
@@ -2242,6 +2255,7 @@ document.addEventListener('click', async e => {
   if (ds.dbxgo !== undefined) return dbxPick(ds.dbxgo);
   if (ds.dbxadd) { const pth = ds.dbxadd; return openDlg(`<header><h2>„${esc(pth.split('/').pop())}“ anbinden</h2><button class="btn ghost" data-close>Abbrechen</button></header><p>Sollen die Dateien, die schon im Ordner liegen, auch übernommen werden?</p><div class="actions"><button class="btn" data-dbxadd2="${esc(pth)}|neu">Nur neue ab jetzt</button><button class="btn sec" data-dbxadd2="${esc(pth)}|alles">Auch vorhandene übernehmen</button></div>`); }
   if (ds.dbxadd2) { const [pth, w] = ds.dbxadd2.split('|'); return dbxAdd(pth, w === 'alles'); }
+  if (ds.dirdel !== undefined) { await dirLoad(); const x = DIRS.splice(+ds.dirdel, 1)[0]; await dirSave(); render(); return toast(`„${x ? x.h.name : 'Ordner'}“ entfernt. Bereits übernommene Dateien bleiben.`); }
   if (ds.dbxdel) { DBX().folders = DBX().folders.filter(f=>f.path!==ds.dbxdel); save(); render(); return toast('Ordner entfernt. Bereits übernommene Dateien bleiben.'); }
   if (ds.copy) { try { await navigator.clipboard.writeText(ds.copy); toast('Kopiert.'); } catch(_){ toast('Kopieren ging nicht, bitte markieren und kopieren.'); } return; }
   if (ds.pcall) { UI['pc_'+ds.pcall] = true; return render(); }
