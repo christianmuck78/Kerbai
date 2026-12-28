@@ -160,8 +160,12 @@ const KAT = [
   ['Bewirtung','4650'],['Arbeitsmittel / Bürobedarf','4930'],['Software und Abos','4964'],['Telefon und Internet','4920'],
   ['Reisekosten','4670'],['Fahrzeugkosten','4500'],['Miete und Raumkosten','4210'],['Fremdleistungen','3100'],
   ['Fortbildung','4945'],['Werbung','4600'],['Porto','4910'],['Versicherungen','4360'],['Geringwertige Wirtschaftsgüter (GWG)','0480'],['Sonstiges','4900']];
+const KVER = '2026-12-28.6';
+let NEWVER = '';
+async function verCheck(){ if (window.claude || !/^https?:$/.test(location.protocol)) return; try { const t = await (await fetch(location.pathname + '?v=' + Date.now(), { cache:'no-store' })).text(); const m = t.match(/const KVER = '([^']+)'/);
+    if (m && m[1] !== KVER && m[1] !== NEWVER) { NEWVER = m[1]; render(); toastAct('Es gibt eine neue Version der App.', 'Jetzt laden', () => location.reload()); } } catch(_){} }
 const NAV = [['uebersicht','Übersicht','M3 3h7v9H3zM14 3h7v5h-7zM14 12h7v9h-7zM3 16h7v5H3z'],['eingang','Hochladen','M12 16V4M7 9l5-5 5 5M4 20h16'],
-  ['belege','Belege','M6 2h12v20l-3-2-3 2-3-2-3 2zM9 7h6M9 11h6'],['rechnungen','Rechnungen','M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6M8 13h8M8 17h5'],['kunden','Kunden','M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75'],
+  ['belege','Belege','M6 2h12v20l-3-2-3 2-3-2-3 2zM9 7h6M9 11h6'],['rechnungen','Rechnungen','M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6M8 13h8M8 17h5'],['dubletten','Dubletten','M8 8h11v13H8zM5 16V3h11'],['kunden','Kunden','M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75'],
   ['ust','Umsatzsteuer','M19 5L5 19M7 4.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5zM17 14.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5z'],['export','Export & Sicherung','M12 3v12M7 10l5 5 5-5M4 21h16'],
   ['stammdaten','Stammdaten','M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0'],['einstellungen','Einstellungen','M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z']];
 const ico = (d,s=20) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
@@ -2286,15 +2290,16 @@ async function restoreFrom(j, pw){
 /* ---------- Rendering ---------- */
 function render(){
   if (LESER) { document.body.classList.add('leser'); $('#view').innerHTML = vLeser(); return; }
-  let route = (location.hash.slice(1) || 'uebersicht'); if (route === 'vorrat') route = 'belege'; if (route === 'mailbox') route = 'eingang'; const r = NAV.some(n=>n[0]===route) || route === 'dubletten' ? route : 'uebersicht';
+  let route = (location.hash.slice(1) || 'uebersicht'); if (route === 'vorrat') route = 'belege'; if (route === 'mailbox') route = 'eingang'; const r = NAV.some(n=>n[0]===route) ? route : 'uebersicht';
   if (r === 'eingang') dirLoad().then(() => { if (DIRS && DIRS.length && location.hash === '#eingang' && !UI._dirShown) { UI._dirShown = true; render(); } });
   if (r !== 'rechnungen') UI.rsel = null; if (r !== 'belege') UI.sel = null;
-  const TT = tasks(); const badge = k => k==='belege' ? TT.filter(t=>t.area==='belege').length : k==='rechnungen' ? TT.filter(t=>t.area==='rechnungen').length : k==='eingang' ? EIN().filter(e=>e.status==='offen').length : 0;
+  const TT = tasks(); const badge = k => k==='belege' ? TT.filter(t=>t.area==='belege').length : k==='rechnungen' ? TT.filter(t=>t.area==='rechnungen').length : k==='eingang' ? EIN().filter(e=>e.status==='offen').length : k==='dubletten' ? DUP().length : 0;
   $('#sideLinks').innerHTML = NAV.map(([k,l,d])=>`<a href="#${k}"${k===r?' aria-current="page"':''}>${ico(d)}<span>${tr(l)}</span>${badge(k)?`<span class="badge">${badge(k)}</span>`:''}</a>`).join('');
   const nv = k => NAV.find(n=>n[0]===k); const tb = [nv('uebersicht'),nv('belege'),null,nv('rechnungen'),nv('ust')];
   $('#tabbar').innerHTML = tb.map(n=> n ? `<a href="#${n[0]}"${n[0]===r?' aria-current="page"':''}>${ico(n[2],22)}<span>${n[0]==='uebersicht'?tr('Start'):tr(n[1]).split(' ')[0]}</span>${badge(n[0])?`<span class="badge">${badge(n[0])}</span>`:''}</a>` : `<a class="fab" href="#eingang" aria-label="Hochladen und scannen"${r==='eingang'?' aria-current="page"':''}>${ico(CAM,26)}</a>`).join('');
   $('#brandFirm').textContent = (P().firma || curT().name || 'Prototyp') + (curT().test ? ' · Testdaten' : '');
-  $('#saveState').textContent = storeOk ? (S.lastBackup ? `Gesichert am ${dDE(S.lastBackup)}` : 'Lokal gespeichert, noch keine Sicherung') : 'Speicher nicht verfügbar';
+  $('#saveState').title = 'Version ' + KVER; $('#saveState').dataset.ver = KVER;
+  $('#saveState').innerHTML = esc(storeOk ? (S.lastBackup ? `Gesichert am ${dDE(S.lastBackup)}` : 'Lokal gespeichert, noch keine Sicherung') : 'Speicher nicht verfügbar') + `<br>Version ${KVER}` + (NEWVER ? ` · <button type="button" class="btn sm" data-act="reload" style="margin-top:6px">Neue Version laden</button>` : '');
   const views = { uebersicht:vUebersicht, belege:vBelege, eingang:vEingang, dubletten:vDubletten, rechnungen:vRechnungen, kunden:vKunden, ust:vUst, export:vExport, stammdaten:vStammdaten, einstellungen:vEinstellungen };
   let html = views[r]();
   if (!storeOk) html = `<div class="warn">Dieser Browser erlaubt hier keinen dauerhaften Speicher. Deine Eingaben gehen beim Schließen verloren. Lade vorher unter „Export &amp; Sicherung“ eine Sicherung herunter.</div>` + html;
@@ -2381,6 +2386,7 @@ document.addEventListener('click', async e => {
       return toast(`${L.length} Beleg${L.length===1?'':'e'} warten aufs Auslesen. Tippe oben „Mit Claude auslesen“.${hint}`); }
     case 'mailcheck': return mailCheck(false);
     case 'mailreset': S.mailState = null; save(); return mailCheck(false);
+    case 'reload': return location.reload();
     case 'einneu': return einReclass();
     case 'dupdelall': return openDlg(`<header><h2>Alle Dubletten löschen?</h2><button class="btn ghost" data-close>Abbrechen</button></header><p>${DUP().length} Dokumente werden endgültig gelöscht. Die behaltenen Exemplare bleiben.</p><div class="actions"><button class="btn" data-act="dupdelall2">Endgültig löschen</button></div>`);
     case 'dupdelall2': { const k = DUP().length; await dupDelete(DUP().map(d=>d.id)); closeDlg(); return toast(`${k} Dubletten gelöscht.`); }
@@ -2616,7 +2622,7 @@ $('#fRestore').addEventListener('change', async e => {
 addEventListener('hashchange', () => { closeDlg(); render(); window.scrollTo(0,0); });
 addEventListener('claude:export', e => e.detail.setRows && e.detail.setRows('#view', S.belege.map(b=>({Datum:b.datum,Händler:b.haendler,Kategorie:b.kategorie,Brutto:de2(bGross(b))}))));
 
-load().then(async ()=>{ setTimeout(() => dupBackfill().catch(()=>{}), 1200); await dbxTokLoad(); await dbxBoot(); if (DBXTOK && DBX().folders.length && !window.claude) setTimeout(() => dbxScan(true), 1500); applySettings(); if (!S.profile.zeitraum) Object.assign(S.profile, { status:S.profile.status||'regel', zeitraum:'quartal', versteuerung:'ist', skr:'SKR03' }); render(); });
+load().then(async ()=>{ setTimeout(() => dupBackfill().catch(()=>{}), 1200); setTimeout(verCheck, 5000); setInterval(verCheck, 10 * 60e3); document.addEventListener('visibilitychange', () => { if (!document.hidden) verCheck(); }); await dbxTokLoad(); await dbxBoot(); if (DBXTOK && DBX().folders.length && !window.claude) setTimeout(() => dbxScan(true), 1500); applySettings(); if (!S.profile.zeitraum) Object.assign(S.profile, { status:S.profile.status||'regel', zeitraum:'quartal', versteuerung:'ist', skr:'SKR03' }); render(); });
 }
 </script>
 </body>
