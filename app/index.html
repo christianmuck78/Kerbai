@@ -668,13 +668,22 @@ async function mailCheck(auto){
   else if (location.hash === '#eingang') render();
   if (!auto && !files.length && MAILLAST?.ok) toast(mails ? `${mails} Mail(s) gelesen, keine neuen Anhänge.` : 'Keine neuen Mails mit Anhang.');
 }
+// Filter für „Zu klären“: unsicher = kein Vorschlag, sonst nach Vorschlag
+function einFilt(L, f = UI.einF || 'alle'){ return f === 'unsicher' ? L.filter(e => !e.vorschlag) : f === 'vorschlag' ? L.filter(e => !!e.vorschlag) : f === 'rechnung' || f === 'beleg' ? L.filter(e => e.vorschlag === f) : L; }
+async function einReclass(){ const L = EIN().filter(e => e.status === 'offen' && !e.busy); let n = 0; UI.einNeu = true; render();
+  try { for (const e of L) { const f = await einFile(e); if (!f) continue; const c = await classifyFile(f); const v = c.kind === 'unklar' ? '' : c.kind;
+      if (v !== e.vorschlag) n++; e.typ = c.kind; e.vorschlag = v; e.why = (e.why||'').startsWith('Dropbox ') ? e.why.split(' · ')[0] + ' · ' + c.why : c.why; } }
+  finally { UI.einNeu = false; save(); render(); } toast(n ? `${n} Vorschläge geändert.` : 'Alle Vorschläge bleiben gleich.'); }
 function vEingang(){
   const E = EIN(), offen = E.filter(e=>e.status==='offen'), nv = offen.filter(e=>e.vorschlag && !e.busy).length, done = E.filter(e=>e.status!=='offen').sort((a,b)=>(b.ts||0)-(a.ts||0)).slice(0,40);
   const src = (ic, t, s2, act) => `<div class="src"><div class="src-ico" aria-hidden="true">${ico(ic,22)}</div><div class="t"><b>${t}</b><small>${s2}</small></div><div class="actions">${act}</div></div>`;
   return header('Alles kommt hier an', 'Hochladen', '')
-   + (offen.length ? `<div class="card"><div class="head"><h2>Zu klären · ${offen.length}</h2>${nv ? `<button class="btn sm" data-act="einall">Alle Vorschläge übernehmen (${nv})</button>` : ''}</div>
+   + (offen.length ? (() => { const F = einFilt(offen), f = UI.einF || 'alle', nvF = F.filter(e=>e.vorschlag && !e.busy).length, cnt = k => einFilt(offen, k).length;
+       const segs = [['alle','Alle'],['unsicher','Unsicher'],['vorschlag','Mit Vorschlag'],['rechnung','Rechnung'],['beleg','Beleg']].map(([k,l]) => `<button type="button" data-einf="${k}" aria-pressed="${f===k}">${l} ${cnt(k)}</button>`).join('');
+       return `<div class="card"><div class="head"><h2>Zu klären · ${offen.length}</h2>${nvF ? `<button class="btn sm" data-act="einall">${f==='alle' ? 'Alle Vorschläge' : 'Diese Vorschläge'} übernehmen (${nvF})</button>` : ''}</div>
        <p class="note" style="margin:0">Sag nur, ob es eine Rechnung oder ein Beleg ist. Der Vorschlag der App ist schon markiert. Alles Weitere prüfst du danach unter Belege und Rechnungen.</p>
-       <div class="list">${offen.map(einRow).join('')}</div></div>` : '')
+       <div class="actions" style="align-items:center"><div class="seg" role="group" aria-label="Filter" style="flex-wrap:wrap">${segs}</div><button class="btn ghost sm" data-act="einneu" ${UI.einNeu?'disabled':''}>${UI.einNeu ? '<span class="spin" style="width:14px;height:14px"></span> Erkennt neu …' : 'Neu erkennen'}</button></div>
+       <div class="list">${F.map(einRow).join('') || '<p class="empty">Nichts in diesem Filter.</p>'}</div></div>`; })() : '')
    + `<div class="card"><h2>Quellen</h2><div class="srcs">
       ${(d => src('M7 3l5 3.2L7 9.4 2 6.2zM17 3l5 3.2-5 3.2-5-3.2zM2 12.6l5-3.2 5 3.2-5 3.2zM12 12.6l5-3.2 5 3.2-5 3.2zM7 17l5-3.2 5 3.2-5 3.2z', 'Dropbox', d.info, d.acts))(dbxSource())}
       ${src('M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z', 'Ordner auf diesem Gerät', folderInfo(), folderActs())}
@@ -732,10 +741,11 @@ async function dbxPick(path){ openDlg(`<header><h2>Dropbox-Ordner wählen</h2><b
   try { let j = await dbxApi('files/list_folder', { path, recursive:false, include_deleted:false, limit:500 }); const dirs = j.entries.filter(e=>e['.tag']==='folder'); while (j.has_more && dirs.length < 1000) { j = await dbxApi('files/list_folder/continue', { cursor:j.cursor }); dirs.push(...j.entries.filter(e=>e['.tag']==='folder')); }
     dirs.sort((a,b)=>a.name.localeCompare(b.name,'de')); const up = path ? path.split('/').slice(0,-1).join('/') : null; const added = DBX().folders.some(f=>f.path.toLowerCase()===path.toLowerCase());
     openDlg(`<header><h2>Dropbox-Ordner wählen</h2><button class="btn ghost" data-close>Fertig</button></header><p class="note" style="margin:0">Aktuell: <b>${esc(path || 'Dropbox (oberste Ebene)')}</b>. Öffne einen Ordner und tippe „Diesen Ordner anbinden“. Du kannst nacheinander mehrere anbinden.</p>
-      <div class="actions">${up !== null ? `<button class="btn ghost sm" data-dbxgo="${esc(up)}">‹ Zurück</button>` : ''}${path ? (added ? '<span class="chip c-g">✓ ist angebunden</span>' : `<button class="btn sm" data-dbxadd="${esc(path)}">Diesen Ordner anbinden</button>`) : ''}</div>
+      <div class="actions">${up !== null ? `<button class="btn ghost sm" data-dbxgo="${esc(up)}">‹ Zurück</button>` : ''}${path ? (added ? `<span class="chip c-g">✓ ist angebunden</span><button class="btn sec sm" data-dbxadd2="${esc(path)}|alles">Alles neu einlesen</button>` : `<button class="btn sm" data-dbxadd="${esc(path)}">Diesen Ordner anbinden</button>`) : ''}</div>
       <div class="list" style="gap:6px;max-height:50vh;overflow:auto">${dirs.map(d=>`<button type="button" class="item" data-dbxgo="${esc(d.path_display)}" style="min-height:44px">${ico('M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z')}<span class="t"><b>${esc(d.name)}</b></span>${DBX().folders.some(f=>f.path.toLowerCase()===d.path_display.toLowerCase())?'<span class="chip c-g">✓ angebunden</span>':''}</button>`).join('') || '<p class="empty">Keine Unterordner.</p>'}</div>`);
   } catch(e){ openDlg(`<header><h2>Dropbox</h2><button class="btn ghost" data-close>Schließen</button></header><p>${esc(e.message)}</p>`); } }
-async function dbxAdd(path, alles){ const f = { path, name: path.split('/').pop(), cursor:'', added: today() };
+async function dbxAdd(path, alles){ const f = { path, name: path.split('/').pop(), cursor:'', added: today(), force: !!alles };
+  DBX().folders = DBX().folders.filter(x => x.path.toLowerCase() !== path.toLowerCase());
   if (!alles) { try { f.cursor = (await dbxApi('files/list_folder/get_latest_cursor', { path, recursive:true, include_deleted:false })).cursor; } catch(e){ return toast('Ordner nicht lesbar: ' + e.message); } }
   DBX().folders.push(f); save(); render(); toast(alles ? `„${f.name}“ angebunden. Vorhandene Dateien werden jetzt übernommen.` : `„${f.name}“ angebunden. Du kannst gleich weitere Ordner wählen.`);
   if (alles) { closeDlg(); dbxScan(false); } else dbxPick(path.split('/').slice(0,-1).join('/')); }
@@ -743,9 +753,9 @@ const DBX_MAX = 15e6;
 async function dbxScan(auto){ if (DBXBUSY || !DBX().folders.length) return; if (!await dbxTokLoad()) { if (!auto) toast('Bitte zuerst mit Dropbox verbinden.'); return; }
   DBXBUSY = true; if (location.hash === '#eingang') render(); const files = [], seen = (S.folderSeen ||= {}); let big = 0;
   try { for (const f of DBX().folders) { let j = f.cursor ? await dbxApi('files/list_folder/continue', { cursor:f.cursor }) : await dbxApi('files/list_folder', { path:f.path, recursive:true, include_deleted:false, limit:2000 });
-      const take = es => { for (const e of es) { if (e['.tag'] !== 'file' || !DIR_EXT.test(e.name)) continue; const k = eKey(['dbx', e.id, e.rev||e.content_hash||e.size].join('|')); if (seen[k]) continue; if (e.size > DBX_MAX) { big++; seen[k] = today(); continue; } files.push({ e, k }); } };
+      const take = es => { for (const e of es) { if (e['.tag'] !== 'file' || !DIR_EXT.test(e.name)) continue; const k = eKey(['dbx', e.id, e.rev||e.content_hash||e.size].join('|')); if (seen[k] && !f.force) continue; if (e.size > DBX_MAX) { big++; seen[k] = today(); continue; } files.push({ e, k }); } };
       take(j.entries); while (j.has_more) { j = await dbxApi('files/list_folder/continue', { cursor:j.cursor }); take(j.entries); }
-      f.cursor = j.cursor; f.at = Date.now(); }
+      f.cursor = j.cursor; f.at = Date.now(); delete f.force; }
     save(); const got = [];
     for (const { e, k } of files.slice(0, 60)) { try { const file = await dbxDownload(e.path_lower, e.name); file._dbx = e.path_display; got.push(file); seen[k] = today(); } catch(_){} }
     if (files.length > 60) toast(`Noch ${files.length - 60} weitere Dateien, die kommen beim nächsten Abruf.`);
@@ -773,28 +783,41 @@ function dbxSetup(){ const d = DBX();
     <div class="actions"><button class="btn" data-act="dbxsavekey">Speichern und verbinden</button>${DBXTOK ? '<button class="btn ghost" data-act="dbxlogout">Dropbox trennen</button>' : ''}</div>
     <p class="note">Die App liest nur. Die Anmeldung bleibt in diesem Browser gespeichert. Auf jedem weiteren Gerät meldest du dich einmal an.</p>`); }
 function folderInfo(){ const f = ST().ordner; if (DIR_OK) return DIRS && DIRS.length ? `${DIRS.length} Ordner, die App liest nur neue Dateien.` + DIRS.map((x,i) => flRow(x.h.name, `${x.at ? 'zuletzt ' + dDE(x.at) : 'noch nicht eingelesen'}${x.perm==='granted' ? '' : ', Zugriff beim Einlesen bestätigen'}`, `data-dirdel="${i}"`)).join('') : 'Ordner auf dem Computer, auch mehrere, zum Beispiel einer pro Quartal. Die App merkt sich die Ordner und liest nur neue Dateien.';
-  return `Ordner wählen, die App übernimmt nur Dateien, die neu sind.${f?.name ? ' Zuletzt: ' + esc(f.name) : ''} Dieser Browser kann sich den Ordner nicht merken, das geht nur in Chrome oder Edge am Computer.`; }
+  const l = OL(); return (l.length ? `${l.length} Ordner. Zum Einlesen wählst du den Ordner jeweils neu aus, die App übernimmt nur neue Dateien.` + l.map((x,i) => flRow(x.name, x.at ? 'zuletzt ' + dDE(x.at) : '', `data-oldel="${i}"`)).join('') : 'Ordner wählen, auch mehrere nacheinander. Die App übernimmt nur Dateien, die neu sind.') + '<br>Dieser Browser kann den Ordnerzugriff nicht speichern, das geht nur in Chrome oder Edge am Computer.'; }
 function folderActs(){ if (DIR_OK) return DIRS && DIRS.length ? `<button class="btn sm" data-act="dirscan">Neue Dateien einlesen</button><button class="btn ghost sm" data-act="dirpick">+ Ordner hinzufügen</button>` : `<button class="btn sec sm" data-act="dirpick">+ Ordner hinzufügen</button>`;
-  return `<button class="btn sec sm" data-act="dirinput">Ordner wählen</button>`; }
+  return `<button class="btn ${OL().length?'sm':'sec sm'}" data-act="dirinput">${OL().length ? 'Ordner einlesen' : '+ Ordner hinzufügen'}</button>${OL().length ? '<button class="btn ghost sm" data-act="dirinput">+ Ordner hinzufügen</button>' : ''}`; }
 const DIR_EXT = /\.(pdf|jpe?g|png|heic|webp|eml)$/i;
 async function dirFiles(h, depth = 0, path = ''){ const out = []; for await (const [name, ent] of h.entries()) { if (name.startsWith('.')) continue;
     if (ent.kind === 'file' && DIR_EXT.test(name)) { const f = await ent.getFile(); out.push(Object.assign(f, { _path: path + name })); } else if (ent.kind === 'directory' && depth < 2) out.push(...await dirFiles(ent, depth + 1, path + name + '/')); } return out; }
-async function dirImport(files, name, quiet){ const seen = (S.folderSeen ||= {}); const neu = files.filter(f => DIR_EXT.test(f.name) && !seen[eKey([f._path || f.webkitRelativePath || f.name, f.size, f.lastModified].join('|'))]);
-  for (const f of neu) seen[eKey([f._path || f.webkitRelativePath || f.name, f.size, f.lastModified].join('|'))] = today();
+const fKey = f => eKey([f._path || f.webkitRelativePath || f.name, f.size, f.lastModified].join('|'));
+// mode: 'neu' nur unbekannte Dateien, 'alles' auch schon bekannte, 'merken' nichts übernehmen, nur als bekannt merken
+async function dirImport(files, name, mode = 'neu'){ const seen = (S.folderSeen ||= {}); const all = files.filter(f => DIR_EXT.test(f.name)); const neu = mode === 'alles' ? all : all.filter(f => !seen[fKey(f)]);
+  for (const f of all) seen[fKey(f)] = today();
   ST().ordner = { name, at: today() }; save();
-  if (!neu.length) { render(); if (!quiet) toast(`Keine neuen Dateien in „${name}“.`); return 0; }
+  if (mode === 'merken') { render(); toast(`„${name}“ angebunden. ${all.length} vorhandene Dateien bleiben draußen, ab jetzt kommen nur neue.`); return 0; }
+  if (!neu.length) { render(); toast(`Keine neuen Dateien in „${name}“.`); return 0; }
   await handleUploads(neu); return neu.length; }
+// Frage beim Hinzufügen: nur neue oder auch vorhandene Dateien?
+function dirAsk(name, again){ openDlg(`<header><h2>„${esc(name)}“ ${again ? 'ist schon angebunden' : 'anbinden'}</h2><button class="btn ghost" data-close>Abbrechen</button></header>
+  <p>${again ? 'Sollen alle Dateien im Ordner noch einmal übernommen werden, auch die schon bekannten?' : 'Sollen die Dateien, die schon im Ordner liegen, auch übernommen werden?'}</p>
+  <div class="actions">${again ? '<button class="btn" data-dirmode="alles">Alles neu einlesen</button><button class="btn sec" data-dirmode="neu">Nur neue Dateien</button>' : '<button class="btn" data-dirmode="alles">Auch vorhandene übernehmen</button><button class="btn sec" data-dirmode="merken">Nur neue ab jetzt</button>'}</div>`); }
+let DIRPEND = null; // { files, name } bis zur Antwort
+async function dirModeGo(mode){ const x = DIRPEND; DIRPEND = null; closeDlg(); if (x) await dirImport(x.files, x.name, mode); }
+// Ordner-Liste für Browser ohne gemerkten Ordnerzugriff (Safari, Handy, Artefakt): Namen merken, Einlesen wählt den Ordner neu
+const OL = () => (ST().ordnerListe ||= (ST().ordner?.name ? [{ name: ST().ordner.name, at: ST().ordner.at || '' }] : []));
 async function dirScan(pick){ await dirLoad(); let list;
   try { if (pick || !DIRS.length) { const h = await window.showDirectoryPicker({ id:'kontor-belege', mode:'read' });
-      for (const x of DIRS) if (await x.h.isSameEntry(h)) { toast(`„${h.name}“ ist schon angebunden.`); list = [x]; break; }
-      if (!list) { const x = { h, at:'', perm:'' }; DIRS.push(x); await dirSave(); list = [x]; } }
+      for (const x of DIRS) if (await x.h.isSameEntry(h)) { list = [x]; list.again = true; break; }
+      if (!list) { const x = { h, at:'', perm:'' }; DIRS.push(x); await dirSave(); list = [x]; list.fresh = true; } }
     else list = DIRS.slice();
     const files = [], names = [];
     for (const x of list) { x.perm = await x.h.queryPermission({mode:'read'}); if (x.perm !== 'granted') x.perm = await x.h.requestPermission({mode:'read'});
       if (x.perm !== 'granted') { toast(`Ohne Zugriff kann die App „${x.h.name}“ nicht lesen.`); continue; }
       openDlg(`<header><h2>Ordner wird gelesen</h2></header><p><span class="spin"></span> ${esc(x.h.name)} …</p>`);
       files.push(...(await dirFiles(x.h)).map(f => Object.assign(f, { _path: x.h.name + '/' + f._path }))); names.push(x.h.name); x.at = today(); }
-    await dirSave(); closeDlg(); if (names.length) await dirImport(files, names.join(', ')); else render();
+    await dirSave(); closeDlg(); if (!names.length) return render();
+    if (list.fresh || list.again) { DIRPEND = { files, name: names[0] }; render(); return dirAsk(names[0], list.again); }
+    await dirImport(files, names.join(', '));
   } catch(e){ closeDlg(); if (e && e.name === 'AbortError') return render(); toast('Der Ordner konnte nicht gelesen werden: ' + (e.message || e)); } }
 async function einBig(e){ const b = e.typ==='beleg' && e.ref ? S.belege.find(x=>x.id===e.ref) : null; if (b) { const u = await getImg(b.id); if (u) return u; }
   if (e.typ==='rechnung' && e.ref && PREVC[e.ref]) return PREVC[e.ref];
@@ -983,7 +1006,7 @@ async function camSnap(){
   camStop(); const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.92));
   return handlePhoto(new File([blob], 'scan.jpg', { type:'image/jpeg' }), 'scan');
 }
-dlg.addEventListener('close', ()=>{ camStop(); dlgBody.innerHTML=''; });
+dlg.addEventListener('close', ()=>{ if (dlg.open) return; camStop(); dlgBody.innerHTML=''; });
 
 let pending = null; // gerade erfasster Scan
 async function handlePhoto(file, source){
@@ -1295,7 +1318,7 @@ function leitwegOk(s){ s = String(s||'').trim(); const m = s.match(/^(\d{2,12})(
 
 /* ---------- PDF lesen (lokal) ---------- */
 function loadScript(src){ return new Promise((res,rej)=>{ const s=document.createElement('script'); s.src=src; s.onload=res; s.onerror=rej; document.head.appendChild(s); }); }
-if (/[?&]selftest\b/.test(location.search)) window.__kt = { pdfText: (...a) => pdfText(...a), invLocal: (...a) => invLocal(...a), bankLocal: (...a) => bankLocal(...a), mergeInv: (...a) => mergeInv(...a), invFits: (...a) => invFits(...a), run: src => eval(src) };
+if (/[?&]selftest\b/.test(location.search)) window.__kt = { pdfText: (...a) => pdfText(...a), invLocal: (...a) => invLocal(...a), bankLocal: (...a) => bankLocal(...a), mergeInv: (...a) => mergeInv(...a), invFits: (...a) => invFits(...a), run: src => eval(src), classifyText: t => classifyText(t) };
 async function pdfjs(){ if (!window.pdfjsLib) await loadScript('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js'); pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'; return pdfjsLib; }
 async function pdfLib(){ if (!window.PDFLib) await loadScript('https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js'); return PDFLib; }
 async function pdfText(bytes){
@@ -2254,6 +2277,9 @@ document.addEventListener('click', async e => {
   if (ds.dbxgo !== undefined) return dbxPick(ds.dbxgo);
   if (ds.dbxadd) { const pth = ds.dbxadd; return openDlg(`<header><h2>„${esc(pth.split('/').pop())}“ anbinden</h2><button class="btn ghost" data-close>Abbrechen</button></header><p>Sollen die Dateien, die schon im Ordner liegen, auch übernommen werden?</p><div class="actions"><button class="btn" data-dbxadd2="${esc(pth)}|neu">Nur neue ab jetzt</button><button class="btn sec" data-dbxadd2="${esc(pth)}|alles">Auch vorhandene übernehmen</button></div>`); }
   if (ds.dbxadd2) { const [pth, w] = ds.dbxadd2.split('|'); return dbxAdd(pth, w === 'alles'); }
+  if (ds.einf) { UI.einF = ds.einf; return render(); }
+  if (ds.dirmode) return dirModeGo(ds.dirmode);
+  if (ds.oldel !== undefined) { const x = OL().splice(+ds.oldel, 1)[0]; save(); render(); return toast(`„${x ? x.name : 'Ordner'}“ entfernt. Bereits übernommene Dateien bleiben.`); }
   if (ds.dirdel !== undefined) { await dirLoad(); const x = DIRS.splice(+ds.dirdel, 1)[0]; await dirSave(); render(); return toast(`„${x ? x.h.name : 'Ordner'}“ entfernt. Bereits übernommene Dateien bleiben.`); }
   if (ds.dbxdel) { DBX().folders = DBX().folders.filter(f=>f.path!==ds.dbxdel); save(); render(); return toast('Ordner entfernt. Bereits übernommene Dateien bleiben.'); }
   if (ds.copy) { try { await navigator.clipboard.writeText(ds.copy); toast('Kopiert.'); } catch(_){ toast('Kopieren ging nicht, bitte markieren und kopieren.'); } return; }
@@ -2297,7 +2323,8 @@ document.addEventListener('click', async e => {
       return toast(`${L.length} Beleg${L.length===1?'':'e'} warten aufs Auslesen. Tippe oben „Mit Claude auslesen“.${hint}`); }
     case 'mailcheck': return mailCheck(false);
     case 'mailreset': S.mailState = null; save(); return mailCheck(false);
-    case 'einall': { const L = EIN().filter(x=>x.status==='offen' && x.vorschlag && !x.busy); let n = 0; for (const e of L) { if (await einConfirm(e, e.vorschlag, true)) n++; } save(); render(); return toast(`${n} Vorschläge übernommen. Die Prüfung machst du jetzt unter Belege und Rechnungen.`); }
+    case 'einneu': return einReclass();
+    case 'einall': { const L = einFilt(EIN().filter(x=>x.status==='offen' && x.vorschlag && !x.busy)); let n = 0; for (const e of L) { if (await einConfirm(e, e.vorschlag, true)) n++; } save(); render(); return toast(`${n} Vorschläge übernommen. Die Prüfung machst du jetzt unter Belege und Rechnungen.`); }
     case 're2beleg': { const id = ds.id; const pb = await getImg('pdf_'+id); if (!pb) return toast('Das PDF fehlt auf diesem Gerät.'); const r0 = S.rechnungen.find(x=>x.id===id); const f = new File([unb64(pb)], r0?.pdfName || 'Beleg.pdf', { type:'application/pdf' });
       const e = EIN().find(x=>x.typ==='rechnung' && x.ref===id); await delRechnung(id); closeDlg(); if (e) { e.status = 'offen'; e.ref = ''; await einConfirm(e, 'beleg'); } else await handlePhoto(f, 'upload'); save(); render(); return toast('Als Beleg übernommen.'); }
     case 'dbxsetup': return dbxSetup();
@@ -2425,13 +2452,30 @@ async function classifyFile(f){
   if (f.type !== 'application/pdf' && !/\.pdf$/i.test(f.name)) return { kind:'beleg', why:'Bild' };
   let t = ''; try { t = (await pdfText(new Uint8Array(await f.arrayBuffer()))).text; } catch(_){ return { kind:'beleg', why:'PDF ohne lesbaren Text' }; }
   if (t.replace(/\s/g,'').length < 60) return { kind:'beleg', why:'gescanntes PDF' };
+  return classifyText(t); }
+// Rechnung (von dir gestellt) oder Beleg (an dich gestellt)? Entscheidend ist, wer Aussteller und wer Empfänger ist.
+const EMPF_RX = /(kunde|customer|client|leistungsempf|rechnungsempf|empf[äa]nger|bill(?:ed)?\s*to|sold\s*to|invoice\s*to|recipient|ihre|your|käufer|buyer|abnehmer)/i;
+const RC_RX = /(reverse\s*charge|steuerschuldnerschaft\s+des\s+leistungsempf|§\s*13b|autoliquidation|vat\s+to\s+be\s+accounted|article\s*196|art\.\s*196)/i;
+const VAT_RX = /\b(?:ATU\d{8}|BE[01]\d{9}|BG\d{9,10}|CY\d{8}[A-Z]|CZ\d{8,10}|DE\s?\d{3}\s?\d{3}\s?\d{3}|DK\d{8}|EE\d{9}|EL\d{9}|ES[A-Z0-9]\d{7}[A-Z0-9]|FI\d{8}|FR[A-Z0-9]{2}\d{9}|HR\d{11}|HU\d{8}|IE\d{7}[A-Z]{1,2}|IE\d[A-Z+*]\d{5}[A-Z]|IT\d{11}|LT\d{9,12}|LU\d{8}|LV\d{11}|MT\d{8}|NL\d{9}B\d{2}|PL\d{10}|PT\d{9}|RO\d{2,10}|SE\d{12}|SI\d{8}|SK\d{10}|GB\d{9,12}|XI\d{9}|CHE[-\s.]?\d{3}[.\s]?\d{3}[.\s]?\d{3})\b/g;
+function classifyText(t){
   const st = digits(P().stnr), us = flat(P().ustid), td = digits(t), tf = flat(t);
+  const ctx = (i) => t.slice(Math.max(0, i - 90), i); // Text direkt vor einer Nummer
+  // eigene USt-IdNr.: steht sie als Empfänger-Nummer (Kunde, Leistungsempfänger, Bill to …) drauf, ist es ein Beleg
+  const ids = [...t.matchAll(VAT_RX)].map(m => ({ id: flat(m[0]), empf: EMPF_RX.test(ctx(m.index)) }));
+  const mine = us.length >= 8 ? ids.filter(x => x.id === us) : [], fremd = ids.filter(x => x.id !== us);
+  const rc = RC_RX.test(t);
   if (st.length >= 8 && td.includes(st)) return { kind:'rechnung', why:'deine Steuernummer steht drauf' };
-  if (us.length >= 8 && tf.includes(us)) return { kind:'rechnung', why:'deine USt-IdNr. steht drauf' };
+  if (mine.length && mine.every(x => x.empf)) return { kind:'beleg', why:`deine USt-IdNr. steht als Empfänger drauf${rc ? ' (Reverse Charge)' : ''}` };
+  if (mine.length && fremd.length) { // beide Nummern: wer ist Empfänger?
+    if (fremd.some(x => x.empf) && !mine.some(x => x.empf)) return { kind:'rechnung', why:'deine USt-IdNr. als Aussteller, Nummer des Kunden als Empfänger' };
+    return { kind:'beleg', why: rc ? 'Reverse-Charge-Rechnung eines anderen Unternehmens an dich' : 'fremder Absender mit eigener USt-IdNr., deine Nummer als Empfänger' }; }
   const fn = flat(P().firma); const kd = K().find(k => flat(k.name).length >= 5 && tf.includes(flat(k.name)));
+  if (mine.length && !rc) return { kind:'rechnung', why:'deine USt-IdNr. steht drauf' };
+  if (mine.length && rc) return kd ? { kind:'rechnung', why:`Reverse Charge an deinen Kunden ${kd.name}` } : { kind:'beleg', why:'Reverse-Charge-Rechnung an dich' };
   if (fn.length >= 4 && tf.includes(fn) && kd && /rechnung/i.test(t)) return { kind:'rechnung', why:`dein Firmenname und dein Kunde ${kd.name}` };
-  const fremdId = [...t.matchAll(/\bDE\s?\d{3}\s?\d{3}\s?\d{3}\b/g)].some(m => flat(m[0]) !== us) || [...t.matchAll(/\b\d{2,3}\/\d{3,4}\/\d{4,5}\b/g)].some(m => digits(m[0]) !== st);
-  if (fremdId) return { kind:'beleg', why:'fremder Absender mit eigener Steuernummer' };
+  const fremdSt = [...t.matchAll(/\b\d{2,3}\/\d{3,4}\/\d{4,5}\b/g)].some(m => digits(m[0]) !== st);
+  if (fremd.length || fremdSt) return { kind:'beleg', why:'fremder Absender mit eigener Steuernummer' };
+  if (rc) return { kind:'beleg', why:'Reverse-Charge-Rechnung an dich' };
   if (st.length < 8 && us.length < 8) return { kind:'unklar', why:'Steuernummer fehlt in den Stammdaten, darum nicht sicher erkannt' };
   if (fn.length >= 4 && tf.includes(fn) && /rechnung/i.test(t)) return { kind:'unklar', why:'dein Firmenname steht drauf, aber nicht deine Steuernummer' };
   return { kind:'beleg', why:'fremder Absender' };
@@ -2490,7 +2534,10 @@ async function einConfirm(e, what, quiet){ const f = await einFile(e); if (!f) {
   e.busy = true; render(); try { const r = await invoiceCreate(f); e.typ = 'rechnung'; e.status = 'erledigt'; e.ref = r.id; if (!quiet) toastAct(`Rechnung ${r.nummer || 'ohne Nummer'} angelegt.`, 'Prüfen', () => openReAny(r.id)); }
   catch(err){ if (!quiet) toast('Rechnung konnte nicht angelegt werden: ' + (err.message || err)); } finally { delete e.busy; save(); render(); } return true; }
 $('#fPaket').addEventListener('change', async e => { const f = e.target.files[0]; e.target.value=''; if (f) await paketRead(f); });
-$('#fDir').addEventListener('change', async e => { const fs = [...e.target.files]; e.target.value=''; if (!fs.length) return; const name = (fs[0].webkitRelativePath||'').split('/')[0] || 'Ordner'; await dirImport(fs, name); });
+$('#fDir').addEventListener('change', async e => { const fs = [...e.target.files]; e.target.value=''; if (!fs.length) return; const name = (fs[0].webkitRelativePath||'').split('/')[0] || 'Ordner';
+  const l = OL(), x = l.find(o => o.name === name); if (x) x.at = today(); else l.push({ name, at: today() }); save();
+  if (!x) { DIRPEND = { files: fs, name }; render(); return dirAsk(name, false); }
+  await dirImport(fs, name); });
 $('#fUp').addEventListener('change', async e => { const fs = [...e.target.files]; e.target.value=''; await handleUploads(fs); });
 let restoreJson = null;
 $('#fRestore').addEventListener('change', async e => {
