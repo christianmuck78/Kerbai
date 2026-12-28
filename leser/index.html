@@ -97,6 +97,9 @@ dialog::backdrop{background:rgb(0 0 0/.45)}
 .srcs{display:grid;gap:10px}.src{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:10px 12px;border:1px solid var(--line2);border-radius:10px}.src .t{flex:1 1 200px;display:flex;flex-direction:column}.src .t small{font-size:13px;color:var(--soft)}.src-ico{width:40px;height:40px;border-radius:10px;display:grid;place-items:center;background:var(--line2);flex:none}
 .thumbbtn{padding:0;border:0;background:none;cursor:zoom-in;flex:none;line-height:0}.zoomimg{padding:0;border:0;background:none;cursor:zoom-in;display:block;max-width:100%}.zoomimg.big img{max-height:none;width:100%}.zoomimg.big{cursor:zoom-out}.origv summary{cursor:pointer;font-weight:600;padding:4px 0}.origv .prev img{max-height:60vh}
 .prev{display:flex;justify-content:center;background:var(--line2);border-radius:12px;padding:12px}
+.pgs{display:flex;flex-direction:column;gap:12px;align-items:center;width:100%}.pgs .zoomimg{position:relative}.pgno{position:absolute;right:8px;bottom:8px;background:rgb(0 0 0/.65);color:#fff;font-size:12px;padding:2px 8px;border-radius:10px;line-height:1.6}
+dialog.viewer{width:96vw;max-width:96vw;height:94vh;max-height:94vh;padding:12px;border:0;border-radius:12px;display:none;flex-direction:column;gap:8px}dialog.viewer[open]{display:flex}dialog.viewer::backdrop{background:rgb(0 0 0/.6)}
+.vw-bar{display:flex;align-items:center;gap:8px}.vw-sc{flex:1;overflow:auto;background:var(--line2);border-radius:8px;text-align:center;cursor:grab}.vw-sc img{display:inline-block;max-width:none;box-shadow:0 2px 8px rgb(0 0 0/.15);margin:12px auto;user-select:none}
 .cam video{width:100%;max-height:60vh;background:#000;border-radius:12px;display:block;object-fit:contain}
 label.btn{cursor:pointer}
 .prev img{max-height:46vh;max-width:100%;border-radius:4px;box-shadow:0 2px 8px rgb(0 0 0/.15)}
@@ -160,7 +163,7 @@ const KAT = [
   ['Bewirtung','4650'],['Arbeitsmittel / Bürobedarf','4930'],['Software und Abos','4964'],['Telefon und Internet','4920'],
   ['Reisekosten','4670'],['Fahrzeugkosten','4500'],['Miete und Raumkosten','4210'],['Fremdleistungen','3100'],
   ['Fortbildung','4945'],['Werbung','4600'],['Porto','4910'],['Versicherungen','4360'],['Geringwertige Wirtschaftsgüter (GWG)','0480'],['Sonstiges','4900']];
-const KVER = '2026-12-28.9';
+const KVER = '2026-12-28.10';
 let NEWVER = '';
 async function verCheck(){ if (window.claude || !/^https?:$/.test(location.protocol)) return; try { const t = await (await fetch(location.pathname + '?v=' + Date.now(), { cache:'no-store' })).text(); const m = t.match(/const KVER = '([^']+)'/);
     if (m && m[1] !== KVER && m[1] !== NEWVER) { NEWVER = m[1]; render(); toastAct('Es gibt eine neue Version der App.', 'Jetzt laden', () => location.reload()); } } catch(_){} }
@@ -454,6 +457,34 @@ async function pdfToImage(file){
   const c = document.createElement('canvas'); c.width=vp.width; c.height=vp.height; const x=c.getContext('2d'); x.fillStyle='#fff'; x.fillRect(0,0,c.width,c.height);
   await page.render({canvasContext:x, viewport:vp}).promise; return { dataUrl:c.toDataURL('image/jpeg',0.85), sharp:999, sharpOk:true, w:c.width, h:c.height };
 }
+async function pdfPages(file, max = 12){ await pdfjs(); const pdf = await pdfjsLib.getDocument({data: await file.arrayBuffer()}).promise, out = [];
+  for (let n = 1; n <= Math.min(pdf.numPages, max); n++) { const page = await pdf.getPage(n), v1 = page.getViewport({scale:1}), vp = page.getViewport({scale: 2000/Math.max(v1.width, v1.height)});
+    const c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0,0,c.width,c.height);
+    await page.render({canvasContext:x, viewport:vp}).promise; out.push(c.toDataURL('image/jpeg', 0.85)); }
+  return { pages: out, total: pdf.numPages }; }
+/* Lupe: Seiten groß ansehen, zoomen, blättern */
+let VW = { pages:[], i:0, z:1 };
+function viewerOpen(pages, i = 0){ if (!pages || !pages.length) return; VW = { pages, i, z:1 }; let v = document.getElementById('viewer');
+  if (!v) { v = document.createElement('dialog'); v.id = 'viewer'; v.className = 'viewer'; document.body.appendChild(v);
+    v.addEventListener('click', e => { const b = e.target.closest('[data-vw]'); if (!b) { if (e.target === v) v.close(); return; } const a = b.dataset.vw;
+      if (a === 'x') return v.close(); if (a === '+') VW.z = Math.min(6, VW.z * 1.4); if (a === '-') VW.z = Math.max(0.4, VW.z / 1.4); if (a === '1') VW.z = 1;
+      if (a === 'n') VW.i = Math.min(VW.pages.length-1, VW.i+1); if (a === 'p') VW.i = Math.max(0, VW.i-1); viewerDraw(); });
+    v.addEventListener('wheel', e => { if (!e.ctrlKey && !e.metaKey) return; e.preventDefault(); VW.z = Math.max(0.4, Math.min(6, VW.z * (e.deltaY < 0 ? 1.15 : 1/1.15))); viewerDraw(true); }, { passive:false });
+    v.addEventListener('dblclick', e => { if (e.target.tagName !== 'IMG') return; const sc = v.querySelector('.vw-sc'), rx = (e.offsetX / e.target.clientWidth), ry = (e.offsetY / e.target.clientHeight); VW.z = VW.z > 1.2 ? 1 : 2.5; viewerDraw(); sc.scrollLeft = rx * sc.scrollWidth - sc.clientWidth/2; sc.scrollTop = ry * sc.scrollHeight - sc.clientHeight/2; });
+    v.addEventListener('keydown', e => { if (e.key === '+' || e.key === '=') { VW.z = Math.min(6, VW.z*1.4); viewerDraw(); } else if (e.key === '-') { VW.z = Math.max(0.4, VW.z/1.4); viewerDraw(); } else if (e.key === 'ArrowRight' || e.key === 'PageDown') { VW.i = Math.min(VW.pages.length-1, VW.i+1); viewerDraw(); } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { VW.i = Math.max(0, VW.i-1); viewerDraw(); } });
+    // Ziehen zum Verschieben
+    let drag = null; v.addEventListener('pointerdown', e => { const sc = e.target.closest('.vw-sc'); if (!sc || e.target.tagName !== 'IMG') return; drag = { x:e.clientX, y:e.clientY, l:sc.scrollLeft, t:sc.scrollTop, sc }; sc.setPointerCapture(e.pointerId); });
+    v.addEventListener('pointermove', e => { if (!drag) return; drag.sc.scrollLeft = drag.l - (e.clientX - drag.x); drag.sc.scrollTop = drag.t - (e.clientY - drag.y); });
+    v.addEventListener('pointerup', () => { drag = null; }); }
+  viewerDraw(); if (!v.open) v.showModal(); }
+function viewerDraw(keep){ const v = document.getElementById('viewer'); const n = VW.pages.length;
+  const sc0 = v.querySelector('.vw-sc'), rel = sc0 && keep ? [(sc0.scrollLeft + sc0.clientWidth/2)/sc0.scrollWidth, (sc0.scrollTop + sc0.clientHeight/2)/sc0.scrollHeight] : null;
+  v.innerHTML = `<div class="vw-bar"><b>${n > 1 ? `Seite ${VW.i+1} von ${n}` : 'Vorschau'}</b>${n > 1 ? `<button class="btn sec sm" data-vw="p" ${VW.i?'':'disabled'} aria-label="Vorherige Seite">‹</button><button class="btn sec sm" data-vw="n" ${VW.i<n-1?'':'disabled'} aria-label="Nächste Seite">›</button>` : ''}
+    <span style="flex:1"></span><button class="btn sec sm" data-vw="-" aria-label="Verkleinern">−</button><button class="btn ghost sm" data-vw="1">${Math.round(VW.z*100)} %</button><button class="btn sec sm" data-vw="+" aria-label="Vergrößern">+</button><button class="btn sm" data-vw="x">Schließen</button></div>
+    <div class="vw-sc"><img src="${VW.pages[VW.i]}" alt="Seite ${VW.i+1}" style="width:${Math.round(VW.z*100)}%" draggable="false"></div><p class="note" style="margin:6px 0 0;text-align:center">Doppelklick zoomt an die Stelle, Strg/⌘ + Mausrad zoomt stufenlos, ziehen verschiebt.</p>`;
+  if (rel) { const sc = v.querySelector('.vw-sc'); requestAnimationFrame(() => { sc.scrollLeft = rel[0]*sc.scrollWidth - sc.clientWidth/2; sc.scrollTop = rel[1]*sc.scrollHeight - sc.clientHeight/2; }); } }
+const pagesHtml = (key, pages, total) => `<div class="pgs">${pages.map((u,i) => `<button type="button" class="zoomimg" data-vwopen="${esc(key)}|${i}" aria-label="Seite ${i+1} mit Lupe ansehen"><img src="${u}" alt="Seite ${i+1}"><span class="pgno">${pages.length > 1 ? `Seite ${i+1}` : ''} 🔍</span></button>`).join('')}</div>${total > pages.length ? `<p class="note">Es werden die ersten ${pages.length} von ${total} Seiten gezeigt.</p>` : ''}`;
+const PAGESC = {};
 // ohne fetch(): in manchen App-Ansichten ist fetch auf data:-Adressen gesperrt
 const dataUrlToBlob = async u => { const i = u.indexOf(','); const head = u.slice(5, i); const type = head.split(';')[0] || 'application/octet-stream';
   if (/;base64/.test(head)) { const bin = atob(u.slice(i+1)); const a = new Uint8Array(bin.length); for (let k=0;k<bin.length;k++) a[k] = bin.charCodeAt(k); return new Blob([a], {type}); }
@@ -836,7 +867,11 @@ async function einThumb(e){ let t = await getImg('inth_'+e.id); if (t) return t;
 function einThumbs(){ document.querySelectorAll('img[data-inth]').forEach(async el => { const e = EIN().find(x=>x.id===el.dataset.inth); const t = e ? await einThumb(e) : ''; if (t) el.src = t; }); }
 async function einView(id){ const e = EIN().find(x=>x.id===id); if (!e) return;
   openDlg(`<header><h2>${esc(e.name||'Dokument')}</h2><button class="btn ghost" data-close>Schließen</button></header><div class="prev" id="einBig"><span class="spin"></span></div><div id="einRowBig">${einRow(e).replace('class="item"','class="item" data-big="1"').replace(/<button type="button" class="thumbbtn"[\s\S]*?<\/button>/,'')}</div>`);
-  const u = await einBig(e).catch(()=>''); const el = $('#einBig'); if (el) el.innerHTML = u ? `<button type="button" class="zoomimg" data-zoom="1" aria-label="Groß anzeigen"><img src="${u}" alt="Vorschau"></button>` : '<p class="note">Keine Vorschau vorhanden.</p>'; }
+  let pg = PAGESC['ein'+id];
+  if (!pg) { const f = e.pdf ? await einFile(e).catch(()=>null) : null; if (f && isPdf(f)) pg = await pdfPages(f).catch(()=>null);
+    if (!pg && e.typ==='rechnung' && e.ref) { const b = await getImg('pdf_'+e.ref); if (b) pg = await pdfPages(new File([unb64(b)], 'r.pdf', {type:'application/pdf'})).catch(()=>null); }
+    if (!pg) { const u = await einBig(e).catch(()=>''); if (u) pg = { pages:[u], total:1 }; } if (pg) PAGESC['ein'+id] = pg; }
+  const el = $('#einBig'); if (el) el.innerHTML = pg ? pagesHtml('ein'+id, pg.pages, pg.total) : '<p class="note">Keine Vorschau vorhanden.</p>'; }
 function einAdd(o){ const e = { id:uid(), at:today(), ts:Date.now(), status:'erledigt', ...o }; EIN().push(e); if (EIN().length > 200) { const old = EIN().filter(x=>x.status!=='offen').sort((a,b)=>(a.ts||0)-(b.ts||0))[0]; if (old) einDel(old); } return e; }
 function einDel(e){ S.eingang = EIN().filter(x=>x!==e); getImg('in_'+e.id).then(u => { if (u) Object.defineProperty(e, '_url', { value:u, enumerable:false, configurable:true }); delImg('in_'+e.id).catch(()=>{}); }); delImg('inth_'+e.id).catch(()=>{}); }
 async function einBeleg(e, f){ const n = S.belege.length; await handlePhoto(f, 'upload'); const b = S.belege.length > n ? S.belege[S.belege.length-1] : null; if (b && e.hash) b.fhash = e.hash; e.typ = 'beleg'; e.status = 'erledigt'; e.ref = b ? b.id : ''; save(); }
@@ -1120,7 +1155,7 @@ const READING = new Set();
 const DUP = () => (S.dubletten ||= []);
 async function bytesHash(buf){ try { const h = await crypto.subtle.digest('SHA-256', buf); return [...new Uint8Array(h)].slice(0,16).map(x=>x.toString(16).padStart(2,'0')).join(''); } catch(_){ return ''; } }
 const fileHash = async f => bytesHash(await f.arrayBuffer());
-const urlHash = async u => { try { return bytesHash(await (await fetch(u)).arrayBuffer()); } catch(_){ return ''; } };
+const urlHash = async u => { try { return bytesHash(await (await dataUrlToBlob(u)).arrayBuffer()); } catch(_){ return ''; } };
 const dupLabelB = b => `${b.haendler||'Beleg ohne Namen'}${b.datum?', '+dDE(b.datum):''}${bGross(b)?', '+eur(bGross(b)):''}`;
 const dupLabelR = r => `${r.nummer||'Rechnung ohne Nummer'}${r.kunde?' an '+r.kunde:''}${r.datum?', '+dDE(r.datum):''}`;
 // gleiche Datei schon da? (Zu klären, Belege, Rechnungen)
@@ -1400,7 +1435,7 @@ async function pdfjs(){ if (!window.pdfjsLib) await loadScript('https://cdnjs.cl
 async function pdfLib(){ if (!window.PDFLib) await loadScript('https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js'); return PDFLib; }
 async function pdfText(bytes){
   const lib = await pdfjs(); const pdf = await lib.getDocument({data: bytes.slice()}).promise; const out = [], segs = [];
-  for (let p=1; p<=Math.min(pdf.numPages,4); p++) {
+  for (let p=1; p<=Math.min(pdf.numPages,12); p++) {
     const pg = await pdf.getPage(p), vp = pg.getViewport({ scale:1 }), W = vp.width || 595, H = vp.height || 842;
     const tc = await pg.getTextContent(); const rows = [];
     for (const it of tc.items) { if (!it.str || !it.str.trim()) continue; const fs = Math.hypot(it.transform[0], it.transform[1]) || 10, y = it.transform[5], x = it.transform[4];
@@ -1413,7 +1448,7 @@ async function pdfText(bytes){
         if (p === 1) { if (sep === '  ') { segs.push({ t: sg.t.trim(), x: +(sg.x/W).toFixed(4), y: +((H - r.y)/H).toFixed(4) }); sg = { t:q.s, x:q.x }; } else sg.t += sep + q.s; } });
       if (p === 1 && sg && sg.t.trim()) segs.push({ t: sg.t.trim(), x: +(sg.x/W).toFixed(4), y: +((H - r.y)/H).toFixed(4) });
       return t.replace(/\s{3,}/g,'  ').trim(); }));
-    if (p < pdf.numPages) out.push('--- Seitenumbruch ---');
+    if (p < Math.min(pdf.numPages,12)) out.push('--- Seitenumbruch ---');
   }
   return { text: out.join('\n'), pages: pdf.numPages, segs };
 }
@@ -1501,8 +1536,16 @@ function fromClaude(j, local){
 }
 
 /* Lokaler Rechnungsleser: läuft ohne Claude auf dem Gerät und füllt Lücken in Claudes Antwort */
+function multiPageClean(text){ const T = String(text||''); if (!T.includes('--- Seitenumbruch ---')) return T;
+  const pages = T.split('--- Seitenumbruch ---').map(p => p.split('\n').map(x=>x.trim()).filter(Boolean)), cnt = {};
+  const norm = x => x.replace(/\b(Seite|Page)\s*\d+(\s*(von|\/|of)\s*\d+)?/gi, 'Seite #');
+  pages.forEach(p => new Set(p.map(norm)).forEach(x => cnt[x] = (cnt[x]||0) + 1));
+  let head = null; const out = [];
+  pages.forEach((p, pi) => p.forEach(x => { const n = norm(x); if (cnt[n] >= 2 && pages.length >= 2 && !/\d+,\d{2}/.test(x)) { const isHead = /\b(Menge|Einzelpreis|Anzahl)\b/i.test(x); if (isHead && !head) { head = x; out.push(x); } return; }
+    if (/^(Übertrag|Zwischenübertrag|Fortsetzung|Seite\s*#)/i.test(n)) return; out.push(x); }));
+  return out.join('\n'); }
 function invLocal(text){
-  const T = String(text||''), L = T.split('\n').map(x=>x.trim()).filter(Boolean);
+  const T = multiPageClean(text), L = T.split('\n').map(x=>x.trim()).filter(Boolean);
   const A = '[−–-]?\\s?\\d{1,3}(?:\\.\\d{3})*,\\d{2}|[−–-]?\\s?\\d+,\\d{2}';
   const amt = x => { const m = String(x).match(new RegExp('(' + A + ')\\s*(?:€|EUR)?\\s*$')); return m ? num(m[1].replace(/[−–]/,'-').replace(/\s/g,'')) : null; };
   const toIso = (d,m,y) => { y = +y < 100 ? 2000 + +y : +y; return y && +m && +d ? `${y}-${String(+m).padStart(2,'0')}-${String(+d).padStart(2,'0')}` : ''; };
@@ -1671,10 +1714,11 @@ async function handleInvoicePdf(file){
 const PREVC = {};
 async function invPrevFill(){ const el = document.querySelector('[data-invprev]'); if (!el) return; const key = el.dataset.invprev;
   try { let u = key !== 'neu' ? PREVC[key] : (UI.curInvFile && PREVC[UI.curInvFile.name + UI.curInvFile.size]);
-    if (!u) { let f = null; if (key === 'neu') f = UI.curInvFile; else { const b = await getImg('pdf_'+key); if (b) f = new File([unb64(b)], 'r.pdf', {type:'application/pdf'}); }
+    const ck = key === 'neu' ? (UI.curInvFile ? UI.curInvFile.name + UI.curInvFile.size : 'neu') : key; let pg = PAGESC[ck];
+    if (!pg) { let f = null; if (key === 'neu') f = UI.curInvFile; else { const b = await getImg('pdf_'+key); if (b) f = new File([unb64(b)], 'r.pdf', {type:'application/pdf'}); }
       if (!f) { el.innerHTML = '<p class="note">Kein PDF gespeichert.</p>'; return; }
-      u = (await pdfToImage(f)).dataUrl; PREVC[key === 'neu' ? f.name + f.size : key] = u; }
-    const cur = document.querySelector(`[data-invprev="${key}"]`); if (cur) cur.innerHTML = `<button type="button" class="zoomimg" data-zoom="1" aria-label="Groß anzeigen"><img src="${u}" alt="Erste Seite der Rechnung"></button>`;
+      pg = PAGESC[ck] = await pdfPages(f); u = pg.pages[0]; PREVC[ck] = u; }
+    const cur = document.querySelector(`[data-invprev="${key}"]`); if (cur) cur.innerHTML = pagesHtml(ck, pg.pages, pg.total);
   } catch(_){ el.innerHTML = '<p class="note">Vorschau nicht möglich.</p>'; } }
 function openPruefung(r, msg=''){
   eApply(r); const c = eChecks(r); const locked = !!r.zugferdAm;
@@ -2381,7 +2425,8 @@ document.addEventListener('click', async e => {
   if (ds.ku) return openKunde(ds.ku);
   if (ds.eacc) { const r = readEdit(eCur()); const a = (r.akzeptiert ||= {}); if (a[ds.eacc]) delete a[ds.eacc]; else a[ds.eacc] = today(); const sy = dlg.scrollTop; if (r.id) { const i = S.rechnungen.findIndex(x=>x.id===r.id); if (i >= 0) S.rechnungen[i].akzeptiert = { ...a }; save(); } openPruefung(r); dlg.scrollTop = sy; return; }
   if (ds.einview) return einView(ds.einview);
-  if (ds.zoom) { t.classList.toggle('big'); return; }
+  if (ds.vwopen) { const [k, i] = ds.vwopen.split('|'); const pg = PAGESC[k]; if (pg) viewerOpen(pg.pages, +i); return; }
+  if (ds.zoom) { const im = t.querySelector('img'); if (im) viewerOpen([im.src], 0); return; }
   if (ds.eindel) { const e = EIN().find(x=>x.id===ds.eindel); if (!e) return; if (t.closest('[data-big]')) closeDlg(); einDel(e); save(); render(); return toastAct(`„${e.name}“ gelöscht.`, 'Rückgängig', async () => { EIN().push(e); if (e._url) await putImg('in_'+e.id, e._url); save(); render(); }); }
   if (ds.ein) { if (t.closest('[data-big]')) closeDlg(); const [id, what] = ds.ein.split('|'); const e = EIN().find(x=>x.id===id); if (!e) return;
     if (what === 'zurechnung') { const b = S.belege.find(x=>x.id===e.ref); if (b) { S.belege = S.belege.filter(x=>x!==b); await delImg(b.id); } e.status = 'offen'; e.ref = ''; return einConfirm(e, 'rechnung'); }

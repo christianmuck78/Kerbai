@@ -1,0 +1,21 @@
+// Mehrseitige Rechnung: alle Seiten lesen, Vorschau zeigt alle Seiten, Lupe mit Zoom und Blättern
+const { chromium } = require('playwright'); const fs = require('fs');
+(async () => { const b = await chromium.launch(); const p = await (await b.newContext({viewport:{width:1280,height:900}})).newPage(); let err = 0;
+  p.on('pageerror', e => { err++; console.log('ERR', e.message); });
+  const VAL = process.env.VAL||'val';
+  await p.route('https://cdnjs.cloudflare.com/**', route => { const u = route.request().url(); const f = u.includes('pdf-lib') ? VAL+'/pdf-lib-1.17.1/package/dist/pdf-lib.min.js' : u.includes('worker') ? VAL+'/pdfjs-dist-3.11.174/package/build/pdf.worker.min.js' : VAL+'/pdfjs-dist-3.11.174/package/build/pdf.min.js'; route.fulfill({path:f, contentType:'application/javascript'}); });
+  await p.goto('http://localhost:8765/app/index.html?selftest#rechnungen'); await p.waitForTimeout(800);
+  const b64 = fs.readFileSync('test/fixtures/RE-2026-070-2seiten.pdf').toString('base64');
+  const loc = await p.evaluate(async b64 => { const k = window.__kt; const u8 = Uint8Array.from(atob(b64), c=>c.charCodeAt(0)); const t = await k.pdfText(u8); const o = k.invLocal(t.text); return { pages: t.pages, nr: o.rechnungsnummer, pos: (o.positionen||[]).map(x => x.text + ' ' + x.betrag_netto), netto: o.summen && o.summen.netto, fits: k.invFits(o) }; }, b64);
+  console.log('lokal gelesen:', JSON.stringify(loc));
+  await p.evaluate(async b64 => window.__kt.run(`(async () => { await putImg('pdf_r70', '${b64}'); S.rechnungen.push({ id:'r70', quelle:'pdf', nummer:'RE-2026-070', kunde:'Studio Seeblick GmbH', datum:'2026-12-10', netto19:2280, ungeprueft:true }); save(); })()`), b64);
+  await p.evaluate(() => window.__kt.run("openReAny('r70')")); await p.waitForTimeout(2500);
+  console.log('Vorschau-Seiten:', await p.locator('#dlg .pgs img').count());
+  await p.locator('#dlg [data-vwopen]').nth(1).click(); await p.waitForTimeout(400);
+  console.log('Lupe:', await p.locator('#viewer .vw-bar b').innerText());
+  await p.click('#viewer [data-vw="+"]'); await p.click('#viewer [data-vw="+"]'); console.log('Zoom:', await p.locator('#viewer [data-vw="1"]').innerText(), 'Bildbreite:', await p.locator('#viewer img').evaluate(i => i.clientWidth));
+  await p.screenshot({ path: process.env.SHOT || '/tmp/t47.png' });
+  await p.click('#viewer [data-vw="p"]'); console.log('geblättert:', await p.locator('#viewer .vw-bar b').innerText());
+  await p.click('#viewer [data-vw="x"]'); console.log('Lupe zu, Prüfdialog noch offen:', await p.evaluate(() => document.querySelector('#dlg').open && !document.querySelector('#viewer').open));
+  const ok = loc.pages === 2 && loc.pos.length === 3 && loc.fits;
+  console.log(err || !ok ? 'FEHLER' : 'ALLES OK'); await b.close(); })();
