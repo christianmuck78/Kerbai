@@ -162,7 +162,7 @@ const KAT = [
   ['Bewirtung','4650'],['Arbeitsmittel / Bürobedarf','4930'],['Software und Abos','4964'],['Telefon und Internet','4920'],
   ['Reisekosten','4670'],['Fahrzeugkosten','4500'],['Miete und Raumkosten','4210'],['Fremdleistungen','3100'],
   ['Fortbildung','4945'],['Werbung','4600'],['Porto','4910'],['Versicherungen','4360'],['Geringwertige Wirtschaftsgüter (GWG)','0480'],['Sonstiges','4900']];
-const KVER = '2026-12-28.10';
+const KVER = '2026-12-28.11';
 let NEWVER = '';
 async function verCheck(){ if (window.claude || !/^https?:$/.test(location.protocol)) return; try { const t = await (await fetch(location.pathname + '?v=' + Date.now(), { cache:'no-store' })).text(); const m = t.match(/const KVER = '([^']+)'/);
     if (m && m[1] !== KVER && m[1] !== NEWVER) { NEWVER = m[1]; render(); toastAct('Es gibt eine neue Version der App.', 'Jetzt laden', () => location.reload()); } } catch(_){} }
@@ -1398,12 +1398,12 @@ function vKunden(){
       <p class="note">Die Kundendaten bleiben auf deinem Gerät. Beim Prüfen einer Rechnung vergleicht die App sie lokal mit dem, was im PDF steht.</p></div>`;
 }
 function openKunde(id, prefill){
-  const k = id ? K().find(x=>x.id===id) : Object.assign({ id:'', name:'', kdnr:'', kontakt:'', strasse:'', plz:'', ort:'', land:'DE', email:'', ustid:'', behoerde:false, leitweg:'' }, prefill||{});
+  const k = id ? K().find(x=>x.id===id) : Object.assign({ id:'', name:'', kdnr:kdNext(), kontakt:'', strasse:'', plz:'', ort:'', land:'DE', email:'', ustid:'', behoerde:false, leitweg:'' }, prefill||{});
   const v = f => esc(k[f] ?? '');
   openDlg(`<header><h2>${id?esc(k.name):'Kunde anlegen'}</h2><button class="btn ghost" data-close>Schließen</button></header>
    <form id="kform" class="form">
     <label class="wide">Name oder Firma<input id="k_name" value="${v('name')}" autocomplete="off"></label>
-    <label>Kundennummer<input id="k_kdnr" value="${v('kdnr')}"></label><label>Ansprechperson<input id="k_kontakt" value="${v('kontakt')}"></label>
+    <label>Kundennummer<input id="k_kdnr" value="${v('kdnr')}">${id ? '' : '<small class="note">automatisch vergeben, nächste freie Nummer</small>'}</label><label>Ansprechperson<input id="k_kontakt" value="${v('kontakt')}"></label>
     <label class="wide">Straße und Hausnummer<input id="k_strasse" value="${v('strasse')}"></label>
     <label>PLZ<input id="k_plz" value="${v('plz')}" inputmode="numeric"></label><label>Ort<input id="k_ort" value="${v('ort')}"></label>
     <label>Land (Code)<input id="k_land" value="${v('land')}" maxlength="2" placeholder="DE"></label><label>USt-IdNr.<input id="k_ustid" value="${v('ustid')}"></label>
@@ -1413,12 +1413,18 @@ function openKunde(id, prefill){
    </form>
    <div class="actions"><button class="btn" data-act="saveku" data-id="${k.id}">Speichern</button>${id?`<button class="btn ghost sm" data-act="delku" data-id="${k.id}" style="margin-left:auto">Löschen</button>`:''}</div>`);
 }
+// Kundennummern: neue Kunden bekommen automatisch die nächste freie Nummer ab 1001. Vergebene Nummern werden nicht wiederverwendet.
+const kdNum = v => { const m = String(v||'').trim().match(/^\D*(\d+)$/); return m ? +m[1] : 0; };
+const kdNext = () => String(Math.max(1000, +S.kdnrLast || 0, ...K().map(k => kdNum(k.kdnr))) + 1);
+const kdTake = nr => { const n = kdNum(nr); if (n > (+S.kdnrLast || 0)) S.kdnrLast = n; };
+const kdDup = (nr, id) => nr && K().find(x => x.id !== id && String(x.kdnr||'').trim().toLowerCase() === String(nr).trim().toLowerCase());
 function saveKunde(id){
   const k = id ? K().find(x=>x.id===id) : { id: uid() };
   const g = s => $('#k_'+s).value.trim();
+  { let nr = g('kdnr'); if (!id && !nr) nr = $('#k_kdnr').value = kdNext(); const d = kdDup(nr, k.id); if (d) { toast(`Die Kundennummer ${nr} hat schon ${d.name}. Bitte eine andere wählen, frei wäre ${kdNext()}.`); return null; } }
   Object.assign(k, { name:g('name'), kdnr:g('kdnr'), kontakt:g('kontakt'), strasse:g('strasse'), plz:g('plz'), ort:g('ort'), land:(g('land')||'DE').toUpperCase(), email:g('email'), ustid:g('ustid').replace(/\s/g,''), behoerde:$('#k_beh').checked, leitweg:g('leitweg') });
   if (!k.name) { toast('Bitte einen Namen eintragen.'); return null; }
-  if (!id) K().push(k); save(); return k;
+  if (!id) K().push(k); kdTake(k.kdnr); save(); return k;
 }
 
 /* ---------- Prüfziffern ---------- */
@@ -2536,7 +2542,7 @@ document.addEventListener('click', async e => {
     case 'newku': return openKunde('');
     case 'saveku': { const k = saveKunde(ds.id); if (k) { closeDlg(); render(); toast('Kunde gespeichert.'); } return; }
     case 'delku': S.kunden = K().filter(x=>x.id!==ds.id); for (const r of S.rechnungen) if (r.kundeId===ds.id) r.kundeId=''; save(); closeDlg(); return render();
-    case 'ekunew': { const r = readEdit(eCur()); const k = { id:uid(), name:r.kunde, kdnr:r.kKdnr||'', kontakt:r.kZusatz||'', strasse:r.kStrasse, plz:r.kPlz, ort:r.kOrt, land:r.kLand||'DE', email:'', ustid:r.kUstid, behoerde:!!r.behoerde, leitweg:r.leitweg||'' }; K().push(k); r.kundeId = k.id; save(); toast('Kunde angelegt.'); return openPruefung(r); }
+    case 'ekunew': { const r = readEdit(eCur()); const k = { id:uid(), name:r.kunde, kdnr:(r.kKdnr && !kdDup(r.kKdnr)) ? r.kKdnr : kdNext(), kontakt:r.kZusatz||'', strasse:r.kStrasse, plz:r.kPlz, ort:r.kOrt, land:r.kLand||'DE', email:'', ustid:r.kUstid, behoerde:!!r.behoerde, leitweg:r.leitweg||'' }; K().push(k); kdTake(k.kdnr); r.kundeId = k.id; save(); toast(`Kunde angelegt, Kundennummer ${k.kdnr}.`); return openPruefung(r); }
     case 'ekuupd': { const r = readEdit(eCur()); const k = K().find(x=>x.id===r.kundeId); if (k) Object.assign(k, { name:r.kunde, strasse:r.kStrasse, plz:r.kPlz, ort:r.kOrt, land:r.kLand||k.land, ustid:r.kUstid||k.ustid }); save(); toast('Kundenstamm aktualisiert.'); return openPruefung(r); }
     case 'erecheck': return openPruefung(readEdit(eCur()));
     case 'esave': return eSave();
