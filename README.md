@@ -20,6 +20,8 @@ Alle Daten bleiben lokal im Browser (IndexedDB). Läuft als Claude-Artefakt; Cla
 - Ausgangsrechnungen: eigenes PDF hochladen → Prüfung gegen Kundenstamm → ZUGFeRD (PDF/A-3b) bzw. XRechnung 3.0
 - Vorlage aus 2–6 alten Rechnungen lernen und neue Rechnungen im eigenen Design schreiben
 - Mandanten, Testunternehmen, Rechnungsnummern-Schemata, Leistungskatalog, Rabatte und Gruppen
+- Kontenrahmen SKR03 oder SKR04 mit eigener Kategorien- und Kontenliste, Umstellung SKR03 → SKR04 per Knopf
+- Jahresübersicht für die Steuerberatung: Excel-Datei (Belege, Rechnungen, Quartalssummen, Kosten je Konto) und DATEV-Buchungsstapel (EXTF 700, Formatversion 13)
 - Sicherung und verschlüsselter Umzug auf ein neues Gerät
 
 ## Datenschutz

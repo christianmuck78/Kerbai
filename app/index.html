@@ -158,11 +158,27 @@ body.leser .side,body.leser .tabbar,body.leser .mmenu{display:none!important}bod
 <script>
 {
 /* ---------- Grunddaten ---------- */
-const KAT = [
+const KAT03 = [
   ['Bewirtung','4650'],['Arbeitsmittel / Bürobedarf','4930'],['Software und Abos','4964'],['Telefon und Internet','4920'],
   ['Reisekosten','4670'],['Fahrzeugkosten','4500'],['Miete und Raumkosten','4210'],['Fremdleistungen','3100'],
   ['Fortbildung','4945'],['Werbung','4600'],['Porto','4910'],['Versicherungen','4360'],['Geringwertige Wirtschaftsgüter (GWG)','0480'],['Sonstiges','4900']];
-const KVER = '2026-12-28.11';
+/* SKR04-Vorgabe: Kategorien mit Konten aus dem DATEV-Standardkontenrahmen 04. 6818 ist kein Standardkonto (eigenes Konto), mit der Steuerberatung abstimmen. */
+const KAT04 = [
+  ['Bewirtung','6640'],['Bürobedarf','6815'],['Software und EDV','6818'],['Telefon','6805'],['Internet','6810'],['Porto','6800'],
+  ['Reisekosten (Fahrtkosten)','6673'],['Fahrzeugkosten','6530'],['Miete und Raumkosten','6310'],['Fremdleistungen','6303'],['Fortbildung','6821'],
+  ['Zeitschriften und Bücher','6820'],['Beiträge','6420'],['Versicherungen','6400'],['Werbung','6600'],['Reparatur und Instandhaltung','6470'],
+  ['Steuerberatung','6827'],['Nebenkosten des Geldverkehrs','6855'],['Geringwertige Wirtschaftsgüter (GWG)','6260'],['Sonstiges','6850']];
+const KONTO_HINT = { '6818':'Kein Standardkonto im SKR04, bitte mit der Steuerberatung abstimmen (Alternative z. B. 6815 Bürobedarf).' };
+/* Umstellung SKR03 → SKR04: alte Kategorie → neue Kategorie; unklar = bitte selbst prüfen */
+const MIG04 = { 'Bewirtung':['Bewirtung'], 'Arbeitsmittel / Bürobedarf':['Bürobedarf'], 'Software und Abos':['Software und EDV',1], 'Telefon und Internet':['Telefon',1],
+  'Reisekosten':['Reisekosten (Fahrtkosten)',1], 'Fahrzeugkosten':['Fahrzeugkosten',1], 'Miete und Raumkosten':['Miete und Raumkosten'], 'Fremdleistungen':['Fremdleistungen'],
+  'Fortbildung':['Fortbildung'], 'Werbung':['Werbung'], 'Porto':['Porto'], 'Versicherungen':['Versicherungen'], 'Geringwertige Wirtschaftsgüter (GWG)':['Geringwertige Wirtschaftsgüter (GWG)',1], 'Sonstiges':['Sonstiges'] };
+const KATS = () => (S.konten && S.konten.length) ? S.konten : (P().skr === 'SKR04' ? KAT04 : KAT03);
+const katKonto = k => (KATS().find(x=>x[0]===k)||[])[1] || '';
+const DV = () => (S.datev ||= {});
+const DVDEF = () => P().skr === 'SKR04' ? { e19:'4400', e7:'4300' } : { e19:'8400', e7:'8300' };
+const dv = k => { const v = DV()[k]; return (v != null && v !== '') ? v : (DVDEF()[k] || (k==='wj' ? '01.01.' : k==='sklen' ? '4' : '')); };
+const KVER = '2026-12-28.12';
 let NEWVER = '';
 async function verCheck(){ if (window.claude || !/^https?:$/.test(location.protocol)) return; try { const t = await (await fetch(location.pathname + '?v=' + Date.now(), { cache:'no-store' })).text(); const m = t.match(/const KVER = '([^']+)'/);
     if (m && m[1] !== KVER && m[1] !== NEWVER) { NEWVER = m[1]; render(); toastAct('Es gibt eine neue Version der App.', 'Jetzt laden', () => location.reload()); } } catch(_){} }
@@ -175,6 +191,7 @@ const CAM = 'M3 8a2 2 0 0 1 2-2h2l2-2h6l2 2h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2
 
 /* ---------- Helfer ---------- */
 const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const eur = n => (Number(n)||0).toLocaleString('de-DE',{style:'currency',currency:'EUR'});
 const num = s => { if (typeof s === 'number') return s; s = String(s||'').replace(/[€\s]/g,''); if (s.includes(',')) s = s.replace(/\./g,'').replace(',','.'); const n = parseFloat(s); return isNaN(n) ? 0 : n; };
@@ -328,7 +345,7 @@ const AI_ERR = {
 function aiErr(e){ const c = (e && e.code) || (e && e.name) || 'unbekannt'; return { code:c, text: AI_ERR[c] || 'Auslesen hat nicht geklappt.' }; }
 let aiNoCache = false;
 async function readWithClaude(blob, noCache, ocrText){
-  const cats = KAT.map(k=>k[0]).join(', ');
+  const cats = KATS().map(k=>k[0]).join(', ');
   const prompt = `Du liest einen deutschen Beleg (Kassenbon oder Rechnung) für die Buchhaltung eines kleinen Unternehmens aus.${ocrText ? ' Du bekommst nicht das Bild, sondern den Text, den eine Texterkennung auf dem Gerät daraus gelesen hat. Er kann Lesefehler und verrutschte Zeilen enthalten. Bankdaten wurden entfernt.' : ''}
 Antworte NUR mit JSON in genau dieser Form:
 {"lesbar":true,"haendler":"","belegnummer":"","datum":"YYYY-MM-DD","positionen":[{"satz":19,"brutto":0.00}],"kategorie":"","begruendung":"","betrieblich":"sicher|unsicher|privat","grund_betrieb":"","vorsteuer_abziehbar":true,"steuernummer_auf_beleg":true,"hinweise":""${ocrText ? '' : ',"drehung":0,"rahmen":{"x0":0,"y0":0,"x1":1,"y1":1}'}}
@@ -972,9 +989,10 @@ function vExport(){
   const per = exPer(); const k = UI.exKind||ustKind();
   const segs = [['monat','Monat'],['quartal','Quartal'],['jahr','Jahr']].map(([x,l])=>`<button type="button" data-exk="${x}" aria-pressed="${k===x}">${l}</button>`).join('');
   return header('Für die Steuerberatung und zur Sicherung', 'Export & Sicherung', `<div class="seg" role="group" aria-label="Zeitraum">${segs}</div><div class="actions"><button class="btn sec sm" data-exs="-1" aria-label="Zeitraum zurück">‹</button><b style="min-width:110px;text-align:center">${esc(per.label)}</b><button class="btn sec sm" data-exs="1" aria-label="Zeitraum vor">›</button></div>`)
+  + jahrCard()
   + `<div class="card"><h2>Listen für ${esc(per.label)}</h2><p class="note">Als CSV, öffnet sich in Excel. Den Zeitraum wählst du oben.</p>
      <div class="actions"><button class="btn" data-act="csvb">Belegliste (CSV)</button><button class="btn sec" data-act="csvr">Rechnungsliste (CSV)</button></div>
-     <p class="note">Einzelne Belege lädst du als PDF direkt am Beleg herunter. Das Komplettpaket als ZIP und der DATEV-Export folgen später.</p></div>
+     <p class="note">Einzelne Belege lädst du als PDF direkt am Beleg herunter. Jahresübersicht und DATEV-Export findest du oben.</p></div>
     <div class="card"><h2>Druck-PDF für den Ordner · ${esc(per.label)}</h2><p>Ein Deckblatt mit nummerierter Belegliste und Summen, danach alle Belege platzsparend auf A4: schmale Kassenbons zu dritt, normale Belege zu zweit nebeneinander, mehrere Reihen pro Seite. Unter jedem Beleg stehen Nummer, Datum, Händler und Betrag.</p>
      <div class="actions"><button class="btn" data-act="print">Druck-PDF erstellen</button><span class="note">Als privat markierte Belege bleiben draußen.</span></div></div>
     <div class="card"><h2>Sicherung</h2><p>Alle Daten liegen nur in diesem Browser auf diesem Gerät. Lade regelmäßig eine Sicherung herunter, Belege müssen 8 bis 10 Jahre aufbewahrt werden.</p>
@@ -1011,9 +1029,8 @@ function vStammdaten(){
       <label>Steuerstatus<select id="p_status" name="status"><option value="regel"${sel('status','regel')}>Regelbesteuert</option><option value="klein"${sel('status','klein')}>Kleinunternehmer (§ 19 UStG)</option></select></label>
       <label>Voranmeldung<select id="p_zeitraum" name="zeitraum"><option value="quartal"${sel('zeitraum','quartal')}>quartalsweise</option><option value="monat"${sel('zeitraum','monat')}>monatlich</option></select></label>
       <label>Versteuerung<select id="p_versteuerung" name="versteuerung"><option value="ist"${sel('versteuerung','ist')}>Ist-Versteuerung (nach Zahlungseingang)</option><option value="soll"${sel('versteuerung','soll')}>Soll-Versteuerung (nach Rechnungsdatum)</option></select></label>
-      <label>Kontenrahmen<select id="p_skr" name="skr"><option value="SKR03"${sel('skr','SKR03')}>SKR03</option><option value="SKR04"${sel('skr','SKR04')}>SKR04</option></select></label>
       <label class="chk" style="align-self:end;min-height:44px"><input type="checkbox" id="p_dfv" name="dfv" ${p.dfv?'checked':''}>Dauerfristverlängerung</label></div>
-     <div class="actions"><button class="btn" type="submit">Speichern</button><span class="note">Bankdaten werden nicht gespeichert. Für die E-Rechnung liest die App die IBAN nur lokal aus deinem Rechnungs-PDF, sie geht nie an Claude.</span></div></form>`;
+     <div class="actions"><button class="btn" type="submit">Speichern</button><span class="note">Bankdaten werden nicht gespeichert. Für die E-Rechnung liest die App die IBAN nur lokal aus deinem Rechnungs-PDF, sie geht nie an Claude.</span></div></form>` + kontenCard();
 }
 
 /* ---------- Dialoge ---------- */
@@ -1132,7 +1149,7 @@ async function batchGo(nocache){
 function applyRead(b, r){
   b.haendler = r.haendler || b.haendler; if (r.belegnummer) b.belegnr = String(r.belegnummer).trim().slice(0,40); if (/^\d{4}-\d{2}-\d{2}$/.test(r.datum||'')) b.datum = r.datum;
   if (Array.isArray(r.positionen) && r.positionen.length) b.pos = r.positionen.map(p=>({satz:[19,7,0].includes(+p.satz)?+p.satz:19, brutto:r2(num(p.brutto))})).filter(p=>p.brutto);
-  if (KAT.some(k=>k[0]===r.kategorie)) b.kategorie = r.kategorie; b.begruendung = r.begruendung||'';
+  if (KATS().some(k=>k[0]===r.kategorie)) b.kategorie = r.kategorie; b.begruendung = r.begruendung||'';
   b.betrieblich = r.betrieblich === 'sicher' ? true : r.betrieblich === 'privat' ? false : null; b.grundBetrieb = r.grund_betrieb||'';
   b.vorsteuer = r.vorsteuer_abziehbar !== false; b.hinweise = r.hinweise||''; if (r.lesbar === false) b.needsRescan = true;
 }
@@ -1320,7 +1337,7 @@ async function openBeleg(id, msg=''){
     <form id="bform" class="form">
       <label>Händler<input id="b_h" value="${esc(b.haendler)}"></label>
       <label>Datum<input id="b_d" type="date" value="${esc(b.datum)}"></label>
-      <label class="wide">Kategorie<select id="b_k"><option value="">bitte wählen</option>${KAT.map(([k,a])=>`<option value="${esc(k)}"${b.kategorie===k?' selected':''}>${esc(k)} · ${P().skr==='SKR04'?'SKR04':'SKR03 '+a}</option>`).join('')}</select>${b.begruendung?`<small class="note">Vorschlag von Claude: ${esc(b.begruendung)}</small>`:''}</label>
+      <label class="wide">Kategorie<select id="b_k"><option value="">bitte wählen</option>${(b.kategorie && !KATS().some(x=>x[0]===b.kategorie) ? [[b.kategorie,'']] : []).concat(KATS()).map(([k,a])=>`<option value="${esc(k)}"${b.kategorie===k?' selected':''}>${esc(k)} · ${a?(P().skr==='SKR04'?'SKR04 ':'SKR03 ')+esc(a):'nicht in der Kontenliste'}</option>`).join('')}</select>${b.begruendung?`<small class="note">Vorschlag von Claude: ${esc(b.begruendung)}</small>`:''}</label>
       <div class="wide"><p style="font-size:13px;color:var(--mut);margin-bottom:4px">Beträge brutto je Steuersatz</p><div id="posBox" class="list">${pos.map((p,i)=>posRow(p,i)).join('')}</div><button type="button" class="btn ghost sm" data-act="addpos">+ Steuersatz hinzufügen</button></div>
       <label class="wide" id="anlassBox" ${b.kategorie==='Bewirtung'?'':'hidden'}>Anlass und Teilnehmer (Pflicht bei Bewirtung)<input id="b_a" value="${esc(b.anlass||'')}" placeholder="z. B. Projektbesprechung, mit A. Lenz"></label>
       <label class="wide">Notiz<input id="b_n" value="${esc(b.notiz||'')}"></label>
@@ -2301,7 +2318,7 @@ function openStd(id, prefill){
   openDlg(`<header><h2>${id?esc(t.name):'Standardbeleg anlegen'}</h2><button class="btn ghost" data-close>Schließen</button></header>
    <form id="sform" class="form">
     <label>Bezeichnung<input id="s_name" value="${esc(t.name)}" placeholder="z. B. Büromiete"></label><label>Händler oder Vermieter<input id="s_h" value="${esc(t.haendler)}" placeholder="wie auf dem Beleg"></label>
-    <label class="wide">Kategorie<select id="s_k"><option value="">bitte wählen</option>${KAT.map(([k])=>`<option${t.kategorie===k?' selected':''}>${esc(k)}</option>`).join('')}</select></label>
+    <label class="wide">Kategorie<select id="s_k"><option value="">bitte wählen</option>${(t.kategorie && !KATS().some(x=>x[0]===t.kategorie) ? [[t.kategorie]] : []).concat(KATS()).map(([k])=>`<option${t.kategorie===k?' selected':''}>${esc(k)}</option>`).join('')}</select></label>
     <div class="wide"><p style="font-size:13px;color:var(--mut);margin-bottom:4px">Betrag brutto je Steuersatz</p><div id="posBox" class="list">${(t.pos.length?t.pos:[{satz:19,brutto:''}]).map((p,i)=>posRow(p,i)).join('')}</div><button type="button" class="btn ghost sm" data-act="addpos">+ Steuersatz hinzufügen</button></div>
     <label>Rhythmus<select id="s_r">${RHY.map(([k,l])=>`<option value="${k}"${t.rhythmus===k?' selected':''}>${l}</option>`).join('')}</select></label><label>Fällig am Tag<input id="s_tag" type="number" min="1" max="31" value="${+t.tag||1}"></label>
     <label>Ab<input id="s_start" type="date" value="${esc(t.start)}"></label><label>Bis (optional)<input id="s_ende" type="date" value="${esc(t.ende||'')}"></label>
@@ -2327,6 +2344,206 @@ function sbAsk(tid, key){ const t = SB().find(x=>x.id===tid); const o = sbDue(t)
 function sbNoReceipt(tid, key){ const t = SB().find(x=>x.id===tid); const o = sbDue(t).find(x=>x.key===key);
   const b = { id:uid(), created:today(), quelle:'standard', std:t.id, stdKey:key, haendler:t.haendler||t.name, datum:o.due, kategorie:t.kategorie, pos:JSON.parse(JSON.stringify(t.pos)), betrieblich:true, vorsteuer:!!t.dauerrechnung, notiz:`Standardbeleg ${t.name}, ohne Einzelbeleg gebucht${t.dauerrechnung?' (Vertrag als Dauerrechnung)':''}` };
   S.belege.push(b); save(); return b; }
+
+/* ---------- Kontenrahmen, Umstellung SKR03 → SKR04, DATEV-Einstellungen ---------- */
+function kontenCard(){
+  const L = KATS(), skr = P().skr === 'SKR04' ? 'SKR04' : 'SKR03', d = DV();
+  const used = k => S.belege.filter(b=>b.kategorie===k).length + SB().filter(t=>t.kategorie===k).length;
+  const row = ([k,a], i) => `<tr><td><input class="kt_n" data-old="${esc(k)}" value="${esc(k)}" aria-label="Kategorie"></td><td><input class="kt_a" value="${esc(a)}" inputmode="numeric" style="width:90px" aria-label="Konto"></td>
+     <td><small class="note">${used(k)||''}</small>${KONTO_HINT[a]?` <span class="chip c-y" title="${esc(KONTO_HINT[a])}">prüfen</span>`:''}</td><td><button type="button" class="btn ghost sm" data-ktdel="${i}" aria-label="Zeile entfernen">✕</button></td></tr>`;
+  const hints = [...new Set(L.map(x=>x[1]).filter(a=>KONTO_HINT[a]))].map(a=>`<p class="note">Konto ${a}: ${esc(KONTO_HINT[a])}</p>`).join('');
+  const f = (id, label, ph, extra='') => `<label>${label}<input id="dv_${id}" value="${esc(d[id]||'')}" placeholder="${esc(ph)}" ${extra}></label>`;
+  return `<div class="card" id="kcard"><div class="head"><div><h2>Kontenrahmen und Kategorien</h2><p class="note">Aktuell: <b>${skr}</b>. Jede Kategorie gehört zu einem Sachkonto. Die Konten landen im DATEV-Export und in der Excel-Übersicht.</p></div>
+      ${skr!=='SKR04'?`<div class="actions"><button class="btn" data-act="mig04">Auf SKR04 umstellen</button></div>`:''}</div>
+     <div class="scroll"><table><thead><tr><th>Kategorie</th><th>Konto</th><th>Belege</th><th></th></tr></thead><tbody>${L.map(row).join('')}</tbody></table></div>
+     ${hints}
+     <div class="actions"><button class="btn" data-act="ktsave">Kontenliste speichern</button><button class="btn sec" data-act="ktadd">+ Kategorie</button>${skr==='SKR04'?`<button class="btn ghost sm" data-act="ktdef">SKR04-Vorgabe wiederherstellen</button>`:''}</div>
+     <p class="note">Wenn du eine Kategorie umbenennst, ändert die App sie auch an allen Belegen und Standardbelegen. Die Zuordnung bitte einmal mit der Steuerberatung abstimmen.</p></div>
+   <div class="card"><h2>DATEV-Export</h2><p class="note">Diese Angaben bekommst du von deiner Steuerberatung. Die App rät sie nicht, ohne Berater- und Mandantennummer gibt es keinen DATEV-Export.</p>
+     <div class="form">${f('berater','Beraternummer','1001 bis 9999999','inputmode="numeric"')}${f('mandant','Mandantennummer','1 bis 99999','inputmode="numeric"')}
+      ${f('geld','Geldkonto (Gegenkonto)', skr==='SKR04'?'z. B. 1800 Bank':'z. B. 1200 Bank','inputmode="numeric"')}${f('wj','Beginn Wirtschaftsjahr','01.01.')}
+      ${f('sklen','Sachkontenlänge','4','inputmode="numeric"')}${f('e19','Erlöse 19 %',DVDEF().e19,'inputmode="numeric"')}${f('e7','Erlöse 7 %',DVDEF().e7,'inputmode="numeric"')}${f('e0','Erlöse steuerfrei','mit Steuerberatung klären','inputmode="numeric"')}</div>
+     <div class="actions"><button class="btn" data-act="dvsave">Speichern</button><span class="note">Leere Felder mit grauem Beispiel nutzen den Standardwert. Geldkonto bitte mit der Steuerberatung abstimmen.</span></div></div>`;
+}
+function ktRead(){ return $$('#kcard tbody tr').map(tr => [tr.querySelector('.kt_n').value.trim(), tr.querySelector('.kt_a').value.trim(), tr.querySelector('.kt_n').dataset.old]); }
+function ktSave(rows){
+  const clean = rows.filter(r=>r[0]); const names = clean.map(r=>r[0]);
+  if (new Set(names).size !== names.length) { toast('Jede Kategorie darf nur einmal vorkommen.'); return false; }
+  const bad = clean.find(r=>!/^\d{3,8}$/.test(r[1])); if (bad) { toast(`Bitte für „${bad[0]}“ eine Kontonummer eintragen.`); return false; }
+  ktApply(clean); return true;
+}
+function ktApply(rows){ for (const [k,,old] of rows) if (k && old && old !== k) { for (const b of S.belege) if (b.kategorie===old) b.kategorie = k; for (const t of SB()) if (t.kategorie===old) t.kategorie = k; }
+  S.konten = rows.map(r=>[r[0], r[1]]); save(); }
+function migPlan(){
+  const cnt = {}; for (const b of S.belege) if (b.kategorie) cnt[b.kategorie] = (cnt[b.kategorie]||0) + 1;
+  for (const t of SB()) if (t.kategorie) cnt[t.kategorie] = (cnt[t.kategorie]||0) + 1;
+  return Object.keys(cnt).sort().map(k => { const m = MIG04[k] || (KAT04.some(x=>x[0]===k) ? [k] : ['Sonstiges',1]); return { alt:k, altKonto:(KATS().find(x=>x[0]===k)||KAT03.find(x=>x[0]===k)||[])[1]||'', neu:m[0], unklar:!!m[1], n:cnt[k] }; });
+}
+function openMig(){
+  const plan = migPlan(); const opts = cur => KAT04.map(([k,a])=>`<option value="${esc(k)}"${k===cur?' selected':''}>${esc(k)} · ${a}</option>`).join('');
+  const nU = plan.filter(x=>x.unklar).length;
+  openDlg(`<header><h2>Auf SKR04 umstellen</h2></header>
+    <p>Die App ordnet deine bisherigen Kategorien den SKR04-Konten zu und ändert alle Belege und Standardbelege in diesem Browser. Rechnungen bekommen die Erlöskonten ${DVDEF().e19==='4400'?'':'4400 und 4300 '}des SKR04.</p>
+    <p class="note"><b>Vorher bitte eine Sicherung herunterladen.</b> Dann kannst du jederzeit zurück.</p>
+    <div class="actions"><button class="btn sec sm" data-act="backup">Sicherung herunterladen</button></div>
+    ${plan.length?`<div class="scroll"><table><thead><tr><th>Bisher (SKR03)</th><th>Anzahl</th><th>Neu (SKR04)</th></tr></thead><tbody>
+      ${plan.map((x,i)=>`<tr><td>${esc(x.alt)}${x.altKonto?` <small class="note">${esc(x.altKonto)}</small>`:''}</td><td>${x.n}</td><td><select class="mig_s" data-alt="${esc(x.alt)}" aria-label="Neue Kategorie für ${esc(x.alt)}">${opts(x.neu)}</select>${x.unklar?' <span class="chip c-y">bitte prüfen</span>':''}</td></tr>`).join('')}</tbody></table></div>`
+     :'<p class="note">Es gibt noch keine Belege mit Kategorie. Die App stellt nur die Kontenliste um.</p>'}
+    ${nU?`<p class="note">${nU} Zuordnung${nU===1?' ist':'en sind'} nicht eindeutig, zum Beispiel Telefon oder Internet. Wähle die passende Kategorie, einzelne Belege kannst du danach noch am Beleg ändern.</p>`:''}
+    <p class="note">Software und EDV liegt auf 6818. Das ist kein Standardkonto im SKR04, bitte mit der Steuerberatung abstimmen.</p>
+    <div class="actions"><button class="btn" data-act="mig04go">Jetzt umstellen</button><button class="btn ghost" data-close>Abbrechen</button></div>`);
+}
+async function migGo(){
+  const map = {}; for (const s of $$('.mig_s')) map[s.dataset.alt] = s.value;
+  let n = 0; for (const b of S.belege) if (b.kategorie && map[b.kategorie]) { b.kategorie = map[b.kategorie]; n++; }
+  for (const t of SB()) if (t.kategorie && map[t.kategorie]) { t.kategorie = map[t.kategorie]; n++; }
+  S.konten = KAT04.map(x=>x.slice()); S.profile.skr = 'SKR04';
+  const d = DV(); if (d.e19 === '8400') d.e19 = ''; if (d.e7 === '8300') d.e7 = ''; if (d.geld === '1200') d.geld = '';
+  S.migSkr04 = today(); await saveNow(); closeDlg(); render(); toast(`Auf SKR04 umgestellt, ${n} Einträge geändert.`);
+}
+
+/* ---------- Jahresexport für die Steuerberatung ---------- */
+const jYear = () => UI.jy || new Date().getFullYear();
+const qOf = d => 'Q' + (Math.floor((+String(d).slice(5,7)-1)/3)+1);
+function yearData(y){
+  const per = period('jahr', `${y}-06-30`);
+  const all = S.belege.filter(b=>inP(b.datum, per));
+  const bel = all.filter(b=>b.betrieblich===true).sort((a,b)=>String(a.datum).localeCompare(String(b.datum)) || String(a.created||'').localeCompare(String(b.created||'')));
+  const lfd = new Map(bel.map((b,i)=>[b, `B-${y}-${String(i+1).padStart(3,'0')}`]));
+  const re = S.rechnungen.filter(r=>inP(rDate(r), per)).sort((a,b)=>String(rDate(a)).localeCompare(String(rDate(b))));
+  const offenB = all.filter(b=>b.betrieblich==null).length;
+  const unbez = P().versteuerung==='soll' ? 0 : S.rechnungen.filter(r=>!r.bezahltAm && inP(r.datum, per)).length;
+  return { y, per, bel, re, lfd, offenB, unbez, privat: all.filter(b=>b.betrieblich===false).length };
+}
+const vstBy = (b, satz) => b.vorsteuer===false ? 0 : r2(positions(b).filter(p=>num(p.satz)===satz).reduce((a,p)=>a+posTax(p),0));
+function yearCheck(D, datev){
+  const P_ = [], W = [];
+  if (D.offenB) W.push(`${D.offenB} Beleg${D.offenB===1?' ist':'e sind'} noch nicht bestätigt (betrieblich oder privat) und ${D.offenB===1?'fehlt':'fehlen'} deshalb.`);
+  if (D.unbez) W.push(`${D.unbez} Rechnung${D.unbez===1?' ist':'en sind'} noch nicht bezahlt und ${D.unbez===1?'zählt':'zählen'} bei Ist-Versteuerung nicht in diesem Jahr.`);
+  const noKat = D.bel.filter(b=>!b.kategorie).length; if (noKat) P_.push(`${noKat} Beleg${noKat===1?'':'e'} ohne Kategorie.`);
+  const noKonto = [...new Set(D.bel.filter(b=>b.kategorie && !katKonto(b.kategorie)).map(b=>b.kategorie))]; if (noKonto.length) P_.push(`Kein Konto für: ${noKonto.join(', ')}. Bitte in den Stammdaten unter Kontenrahmen ergänzen.`);
+  const odd = [...new Set(D.bel.flatMap(b=>positions(b).map(p=>num(p.satz))).filter(s=>![0,7,19].includes(s)))]; if (odd.length) W.push(`Steuersatz ${odd.join(' %, ')} % hat keinen DATEV-Schlüssel, diese Positionen gehen ohne Schlüssel raus.`);
+  if (datev) {
+    const b = +dv('berater'), m = +dv('mandant');
+    if (!(b >= 1001 && b <= 9999999)) P_.push('Beraternummer fehlt (Stammdaten, DATEV-Export).');
+    if (!(m >= 1 && m <= 99999)) P_.push('Mandantennummer fehlt (Stammdaten, DATEV-Export).');
+    if (!/^\d{3,8}$/.test(dv('geld'))) P_.push('Geldkonto (Gegenkonto) fehlt (Stammdaten, DATEV-Export).');
+    if (!/^\d{1,2}\.\d{1,2}\.?$/.test(dv('wj'))) P_.push('Beginn des Wirtschaftsjahrs bitte als TT.MM. eintragen.');
+    if (D.re.some(r=>num(r.netto0)) && !/^\d{3,8}$/.test(dv('e0'))) P_.push('Erlöskonto für steuerfreie Umsätze fehlt (Stammdaten, DATEV-Export).');
+  }
+  return { P: P_, W };
+}
+function jahrCard(){
+  const y = jYear(), D = yearData(y), C = yearCheck(D, true), Cx = yearCheck(D, false);
+  const sB = r2(D.bel.reduce((a,b)=>a+bNet(b),0)), sR = r2(D.re.reduce((a,r)=>a+rNet(r),0));
+  return `<div class="card"><div class="head"><div><h2>Jahresübersicht für die Steuerberatung</h2><p class="note">Alle betrieblichen Belege und Rechnungen eines Jahres mit Quartalsspalte und Kontonummern. Dubletten und private Belege bleiben draußen.</p></div>
+     <div class="actions"><button class="btn sec sm" data-jy="-1" aria-label="Jahr zurück">‹</button><b style="min-width:52px;text-align:center">${y}</b><button class="btn sec sm" data-jy="1" aria-label="Jahr vor">›</button></div></div>
+     <div class="kv"><span>Betriebliche Belege</span><span>${D.bel.length} · netto ${eur(sB)}</span><span>Rechnungen (${P().versteuerung==='soll'?'nach Rechnungsdatum':'nach Zahlungseingang'})</span><span>${D.re.length} · netto ${eur(sR)}</span><span>Kontenrahmen</span><span>${P().skr==='SKR04'?'SKR04':'SKR03'}</span></div>
+     ${C.P.length||C.W.length?`<ul class="note" style="margin:8px 0 0;padding-left:18px">${C.P.map(t=>`<li><b>${esc(t)}</b></li>`).join('')}${C.W.map(t=>`<li>${esc(t)}</li>`).join('')}</ul>`:''}
+     <div class="actions"><button class="btn" data-act="jxlsx"${Cx.P.length?' disabled':''}>Excel-Übersicht ${y}</button><button class="btn sec" data-act="jdatev"${C.P.length?' disabled':''}>DATEV-Buchungsstapel ${y}</button></div>
+     <p class="note">Der DATEV-Buchungsstapel lässt sich in DATEV Kanzlei-Rechnungswesen importieren. Fett markierte Punkte müssen vorher erledigt sein. Die Belegbilder gibt es als Druck-PDF weiter unten.</p></div>`;
+}
+/* Excel-Datei (xlsx) ohne Fremdbibliothek: ZIP ohne Kompression */
+const CRCT = (() => { const t = new Uint32Array(256); for (let n=0;n<256;n++){ let c=n; for (let k=0;k<8;k++) c = c&1 ? 0xEDB88320^(c>>>1) : c>>>1; t[n]=c>>>0; } return t; })();
+const crc32 = u8 => { let c = 0xFFFFFFFF; for (let i=0;i<u8.length;i++) c = CRCT[(c^u8[i])&255]^(c>>>8); return (c^0xFFFFFFFF)>>>0; };
+function zipStore(files){ // files: [[name, Uint8Array]]
+  const enc = new TextEncoder(), parts = [], cen = []; let off = 0;
+  const u16 = v => [v&255,(v>>8)&255], u32 = v => [v&255,(v>>>8)&255,(v>>>16)&255,(v>>>24)&255];
+  for (const [name, data] of files) { const nm = enc.encode(name), crc = crc32(data);
+    const loc = new Uint8Array([...u32(0x04034b50),...u16(20),...u16(0x0800),...u16(0),...u16(0),...u16(0x21),...u32(crc),...u32(data.length),...u32(data.length),...u16(nm.length),...u16(0)]);
+    parts.push(loc, nm, data);
+    cen.push(new Uint8Array([...u32(0x02014b50),...u16(20),...u16(20),...u16(0x0800),...u16(0),...u16(0),...u16(0x21),...u32(crc),...u32(data.length),...u32(data.length),...u16(nm.length),...u16(0),...u16(0),...u16(0),...u16(0),...u32(0),...u32(off)]), nm);
+    off += loc.length + nm.length + data.length; }
+  const cs = cen.reduce((a,x)=>a+x.length,0);
+  const end = new Uint8Array([...u32(0x06054b50),...u16(0),...u16(0),...u16(files.length),...u16(files.length),...u32(cs),...u32(off),...u16(0)]);
+  const all = parts.concat(cen, [end]); const out = new Uint8Array(all.reduce((a,x)=>a+x.length,0)); let p = 0; for (const x of all) { out.set(x,p); p += x.length; } return out;
+}
+const xesc = s => String(s).replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,'');
+function xlsxBuild(sheets){ // sheets: [{name, cols:[widths], rows:[[cell]]}] cell: string | number | {v, s} ; s: 1 bold, 2 money, 3 bold money, 4 date
+  const enc = new TextEncoder(), colL = i => { let s=''; i++; while (i) { const m=(i-1)%26; s = String.fromCharCode(65+m)+s; i = Math.floor((i-1)/26); } return s; };
+  const excelDate = d => { const [y,m,dd] = d.split('-').map(Number); return (Date.UTC(y,m-1,dd) - Date.UTC(1899,11,30)) / 864e5; };
+  const sheetXml = sh => `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0">${sh.freeze?'<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/>':''}</sheetView></sheetViews>`
+    + (sh.cols ? `<cols>${sh.cols.map((w,i)=>`<col min="${i+1}" max="${i+1}" width="${w}" customWidth="1"/>`).join('')}</cols>` : '')
+    + `<sheetData>${sh.rows.map((row,ri)=>`<row r="${ri+1}">${row.map((c,ci)=>{ if (c==null || c==='') return ''; const o = (typeof c==='object') ? c : {v:c}; const ref = colL(ci)+(ri+1);
+        let v = o.v, s = o.s||0; if (s===4 && /^\d{4}-\d\d-\d\d$/.test(v||'')) v = excelDate(v); else if (s===4) s = 0;
+        return typeof v === 'number' ? `<c r="${ref}"${s?` s="${s}"`:''}><v>${v}</v></c>` : `<c r="${ref}" t="inlineStr"${s?` s="${s}"`:''}><is><t xml:space="preserve">${xesc(v)}</t></is></c>`; }).join('')}</row>`).join('')}</sheetData></worksheet>`;
+  const files = [
+    ['[Content_Types].xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${sheets.map((_,i)=>`<Override PartName="/xl/worksheets/sheet${i+1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}</Types>`],
+    ['_rels/.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
+    ['xl/workbook.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${sheets.map((sh,i)=>`<sheet name="${xesc(sh.name)}" sheetId="${i+1}" r:id="rId${i+1}"/>`).join('')}</sheets></workbook>`],
+    ['xl/_rels/workbook.xml.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheets.map((_,i)=>`<Relationship Id="rId${i+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i+1}.xml"/>`).join('')}<Relationship Id="rId${sheets.length+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`],
+    ['xl/styles.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="2"><numFmt numFmtId="164" formatCode="#,##0.00"/><numFmt numFmtId="165" formatCode="DD.MM.YYYY"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="5"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="164" fontId="1" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1"/><xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`]
+  ].concat(sheets.map((sh,i)=>[`xl/worksheets/sheet${i+1}.xml`, sheetXml(sh)]));
+  return zipStore(files.map(([n,t])=>[n, enc.encode(t)]));
+}
+function yearSheets(D){
+  const H = a => a.map(v=>({v, s:1})), M = v => ({v:r2(v), s:2}), MB = v => ({v:r2(v), s:3}), DT = v => v ? {v, s:4} : '';
+  const firma = P().firma || '', qs = ['Q1','Q2','Q3','Q4'];
+  const bRows = D.bel.map(b => [D.lfd.get(b), qOf(b.datum), DT(b.datum), b.haendler||'', b.belegnr||'', b.kategorie||'', katKonto(b.kategorie), M(bGross(b)), M(bNet(b)), M(vstBy(b,7)), M(vstBy(b,19)), M(b.vorsteuer===false?0:bTax(b)), b.vorsteuer===false?'nein':'ja', b.anlass||'']);
+  const rRows = D.re.map(r => [r.nummer||'', qOf(rDate(r)), DT(r.datum), DT(r.bezahltAm), r.kunde||'', M(num(r.netto19)), M(num(r.netto7)), M(num(r.netto0)), M(num(r.netto19)*0.19), M(num(r.netto7)*0.07), M(rGross(r))]);
+  const q = qs.map(Q => { const b = D.bel.filter(x=>qOf(x.datum)===Q), r = D.re.filter(x=>qOf(rDate(x))===Q);
+    const o = { n19:r.reduce((a,x)=>a+num(x.netto19),0), n7:r.reduce((a,x)=>a+num(x.netto7),0), n0:r.reduce((a,x)=>a+num(x.netto0),0), bn:b.reduce((a,x)=>a+bNet(x),0),
+      v7:b.reduce((a,x)=>a+vstBy(x,7),0), v19:b.reduce((a,x)=>a+vstBy(x,19),0), vs:b.reduce((a,x)=>a+(x.vorsteuer===false?0:bTax(x)),0) };
+    o.ust = r2(o.n19*0.19 + o.n7*0.07); o.zl = r2(o.ust - o.vs); return o; });
+  const sum = k => q.reduce((a,o)=>a+o[k],0);
+  const lines = [['Umsätze netto 19 %','n19'],['Umsätze netto 7 %','n7'],['Umsätze steuerfrei','n0'],['Umsatzsteuer','ust'],['Kosten netto (betriebliche Belege)','bn'],['Vorsteuer 7 %','v7'],['Vorsteuer 19 %','v19'],['Vorsteuer gesamt','vs'],['Zahllast (+) / Erstattung (−)','zl']];
+  const kon = {}; for (const b of D.bel) { const k = katKonto(b.kategorie) + '|' + (b.kategorie||''); kon[k] = (kon[k]||0) + bNet(b) + (b.vorsteuer===false?bTax(b):0); }
+  return [
+    { name:'Übersicht', cols:[38,14,14,14,14,16], rows:[[{v:`Jahresübersicht ${D.y}${firma?' · '+firma:''}`, s:1}], [`Kontenrahmen ${P().skr==='SKR04'?'SKR04':'SKR03'} · ${P().status==='klein'?'Kleinunternehmer':'regelbesteuert'} · ${P().versteuerung==='soll'?'Soll':'Ist'}-Versteuerung · erstellt ${dDE(today())}`], [],
+      H(['', ...qs, 'Jahr'])].concat(lines.map(([l,k]) => [k==='zl'||k==='ust'||k==='vs'?{v:l,s:1}:l, ...q.map(o=>k==='zl'?MB(o[k]):M(o[k])), MB(sum(k))]))
+      .concat([[], ['Die Werte sind exakt summiert, ohne die Rundung auf volle Euro der Voranmeldung und ohne vorläufige Standardbelege.'], ['Die App bereitet die Zahlen vor und ersetzt keine Steuerberatung.']]) },
+    { name:'Belege', freeze:1, cols:[13,6,11,28,18,26,8,12,12,11,11,12,10,30], rows:[H(['Lfd. Nr.','Quartal','Datum','Lieferant','Rechnungsnr.','Kategorie','Konto','Brutto','Netto','VSt 7 %','VSt 19 %','VSt gesamt','VSt abziehbar','Anlass'])].concat(bRows,
+      [['','','','Summe','','','', MB(D.bel.reduce((a,b)=>a+bGross(b),0)), MB(D.bel.reduce((a,b)=>a+bNet(b),0)), MB(sum('v7')), MB(sum('v19')), MB(sum('vs'))]]) },
+    { name:'Rechnungen', freeze:1, cols:[16,8,13,13,30,13,13,13,12,12,13], rows:[H(['Nummer','Quartal','Rechnungsdatum','Bezahlt am','Kunde','Netto 19 %','Netto 7 %','Steuerfrei','USt 19 %','USt 7 %','Brutto'])].concat(rRows,
+      [['','','','','Summe', MB(sum('n19')), MB(sum('n7')), MB(sum('n0')), MB(sum('n19')*0.19), MB(sum('n7')*0.07), MB(D.re.reduce((a,r)=>a+rGross(r),0))]]) },
+    { name:'Kosten je Konto', cols:[10,34,14], rows:[H(['Konto','Kategorie','Betrag netto'])].concat(Object.keys(kon).sort().map(k=>{ const [a,c] = k.split('|'); return [a, c, M(kon[k])]; }),
+      [['','Summe', MB(Object.values(kon).reduce((a,v)=>a+v,0))]], [[], ['Nicht abziehbare Vorsteuer ist im Betrag enthalten.']]) }
+  ];
+}
+async function exportYearXlsx(){
+  const D = yearData(jYear()); if (yearCheck(D,false).P.length) return toast('Bitte zuerst die markierten Punkte erledigen.');
+  const u8 = xlsxBuild(yearSheets(D));
+  await saveFile(`Jahresuebersicht_${D.y}.xlsx`, u8, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+}
+/* DATEV-Buchungsstapel (EXTF, Formatversion 13) */
+const DATEV_COLS = ["Umsatz (ohne Soll/Haben-Kz)","Soll/Haben-Kennzeichen","WKZ Umsatz","Kurs","Basis-Umsatz","WKZ Basis-Umsatz","Konto","Gegenkonto (ohne BU-Schlüssel)","BU-Schlüssel","Belegdatum","Belegfeld 1","Belegfeld 2","Skonto","Buchungstext","Postensperre","Diverse Adressnummer","Geschäftspartnerbank","Sachverhalt","Zinssperre","Beleglink"]
+  .concat([1,2,3,4,5,6,7,8].flatMap(i=>[`Beleginfo - Art ${i}`,`Beleginfo - Inhalt ${i}`]))
+  .concat(["KOST1 - Kostenstelle","KOST2 - Kostenstelle","Kost-Menge","EU-Land u. UStID (Bestimmung)","EU-Steuersatz (Bestimmung)","Abw. Versteuerungsart","Sachverhalt L+L","Funktionsergänzung L+L","BU 49 Hauptfunktionstyp","BU 49 Hauptfunktionsnummer","BU 49 Funktionsergänzung"])
+  .concat([1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20].flatMap(i=>[`Zusatzinformation - Art ${i}`,`Zusatzinformation- Inhalt ${i}`]))
+  .concat(["Stück","Gewicht","Zahlweise","Forderungsart","Veranlagungsjahr","Zugeordnete Fälligkeit","Skontotyp","Auftragsnummer","Buchungstyp","USt-Schlüssel (Anzahlungen)","EU-Mitgliedstaat (Anzahlungen)","Sachverhalt L+L (Anzahlungen)","EU-Steuersatz (Anzahlungen)","Erlöskonto (Anzahlungen)","Herkunft-Kz","Buchungs GUID","KOST-Datum","SEPA-Mandatsreferenz","Skontosperre","Gesellschaftername","Beteiligtennummer","Identifikationsnummer","Zeichnernummer","Postensperre bis","Bezeichnung SoBil-Sachverhalt","Kennzeichen SoBil-Buchung","Festschreibung","Leistungsdatum","Datum Zuord. Steuerperiode","Fälligkeit","Generalumkehr (GU)","Steuersatz","Land","Abrechnungsreferenz","BVV-Position","EU-Land u. UStID (Ursprung)","EU-Steuersatz (Ursprung)","Abw. Skontokonto"]);
+const CP1252 = {0x20AC:0x80,0x201A:0x82,0x0192:0x83,0x201E:0x84,0x2026:0x85,0x2020:0x86,0x2021:0x87,0x02C6:0x88,0x2030:0x89,0x0160:0x8A,0x2039:0x8B,0x0152:0x8C,0x017D:0x8E,0x2018:0x91,0x2019:0x92,0x201C:0x93,0x201D:0x94,0x2022:0x95,0x2013:0x96,0x2014:0x97,0x02DC:0x98,0x2122:0x99,0x0161:0x9A,0x203A:0x9B,0x0153:0x9C,0x017E:0x9E,0x0178:0x9F};
+const cp1252 = s => { const out = new Uint8Array(s.length); let n = 0; for (const ch of s) { const c = ch.codePointAt(0); out[n++] = c < 0x80 || (c >= 0xA0 && c <= 0xFF) ? c : (CP1252[c] || 0x3F); } return out.slice(0, n); };
+const dq = v => `"${String(v ?? '').replace(/[\r\n;]+/g,' ').replace(/"/g,'""')}"`;
+const bf1 = v => String(v||'').replace(/[^A-Za-z0-9$&%*+\-\/]/g,'').slice(0,36);
+function datevLines(D){
+  const geld = dv('geld'), L = [];
+  const ttmm = d => d.slice(8,10) + d.slice(5,7);
+  const add = (betrag, sh, konto, gegen, bu, datum, beleg, text, info) => { if (!(betrag > 0)) return;
+    const r = new Array(DATEV_COLS.length).fill('');
+    r[0] = de2(betrag); r[1] = dq(sh); r[2] = dq('EUR'); r[6] = konto; r[7] = gegen; r[8] = bu ? dq(bu) : ''; r[9] = ttmm(datum); r[10] = dq(bf1(beleg)); r[13] = dq(String(text||'').slice(0,60));
+    if (info) { r[20] = dq('Rechnungsnr.'); r[21] = dq(String(info).slice(0,210)); }
+    L.push(r); };
+  for (const b of D.bel) { const ab = b.vorsteuer !== false, g = {};
+    for (const p of positions(b)) { const s = num(p.satz); g[s] = (g[s]||0) + num(p.brutto); }
+    for (const s of Object.keys(g)) { const bu = !ab ? '' : (+s===19 ? '9' : +s===7 ? '8' : '');
+      add(r2(g[s]), 'H', geld, katKonto(b.kategorie), bu, b.datum, D.lfd.get(b), b.haendler || b.kategorie || 'Beleg', b.belegnr); } }
+  for (const r of D.re) { const d = rDate(r), t = r.kunde || 'Rechnung';
+    add(r2(num(r.netto19)*1.19), 'S', geld, dv('e19'), '', d, r.nummer, t);
+    add(r2(num(r.netto7)*1.07), 'S', geld, dv('e7'), '', d, r.nummer, t);
+    add(r2(num(r.netto0)), 'S', geld, dv('e0'), '', d, r.nummer, t); }
+  return L;
+}
+function datevCsv(D){
+  const now = new Date(), ts = `${now.getFullYear()}${pad(now.getMonth()+1)}${pad(now.getDate())}${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}${String(now.getMilliseconds()).padStart(3,'0')}`;
+  const [wd, wm] = dv('wj').split('.'), ymd = d => d.replace(/-/g,'');
+  const head = ['"EXTF"',700,21,'"Buchungsstapel"',13,ts,'','"RE"','"Kontor"','""',+dv('berater'),+dv('mandant'),`${D.y}${pad(+wm)}${pad(+wd)}`,+dv('sklen')||4,ymd(D.per.from),ymd(D.per.to),dq(`Jahresexport ${D.y}`),'""',1,0,0,'"EUR"','','""','','',P().skr==='SKR04'?'"04"':'"03"','','','""','""'];
+  const rows = [head.join(';'), DATEV_COLS.map(dq).join(';')].concat(datevLines(D).map(r=>r.join(';')));
+  return rows.join('\r\n') + '\r\n';
+}
+async function exportYearDatev(){
+  const D = yearData(jYear()); const C = yearCheck(D, true); if (C.P.length) return toast('Bitte zuerst die markierten Punkte erledigen.');
+  await saveFile(`EXTF_Buchungsstapel_${D.y}.csv`, cp1252(datevCsv(D)), 'text/csv');
+}
 
 /* ---------- Beispieldaten ---------- */
 function demo(){
@@ -2361,7 +2578,7 @@ const csvCell = v => { const s = String(v ?? ''); return /[;"\n]/.test(s) ? `"${
 const de2 = n => (Number(n)||0).toFixed(2).replace('.',',');
 async function exportCsv(kind){
   const per = exPer(); let rows;
-  if (kind==='b') rows = [['Datum','Händler','Kategorie','Konto','Brutto','Netto','USt','Betrieblich','Vorsteuer abziehbar','Anlass','Dateiname']].concat(S.belege.filter(b=>inP(b.datum,per)).map(b=>[b.datum,b.haendler,b.kategorie,(KAT.find(k=>k[0]===b.kategorie)||[])[1]||'',de2(bGross(b)),de2(bNet(b)),de2(bTax(b)),b.betrieblich==null?'offen':b.betrieblich?'ja':'nein',b.vorsteuer===false?'nein':'ja',b.anlass||'',fileName(b)]));
+  if (kind==='b') rows = [['Datum','Händler','Kategorie','Konto','Brutto','Netto','USt','Betrieblich','Vorsteuer abziehbar','Anlass','Dateiname']].concat(S.belege.filter(b=>inP(b.datum,per)).map(b=>[b.datum,b.haendler,b.kategorie,katKonto(b.kategorie),de2(bGross(b)),de2(bNet(b)),de2(bTax(b)),b.betrieblich==null?'offen':b.betrieblich?'ja':'nein',b.vorsteuer===false?'nein':'ja',b.anlass||'',fileName(b)]));
   else rows = [['Nummer','Kunde','Rechnungsdatum','Fällig','Netto 19 %','Netto 7 %','Steuerfrei','USt','Brutto','Bezahlt am','Zahlungsweg']].concat(S.rechnungen.filter(r=>inP(r.datum,per)||inP(r.bezahltAm,per)).map(r=>[r.nummer,r.kunde,r.datum,r.faellig,de2(r.netto19),de2(r.netto7),de2(r.netto0),de2(rTax(r)),de2(rGross(r)),r.bezahltAm||'',r.weg||'']));
   const csv = '\uFEFF' + rows.map(r=>r.map(csvCell).join(';')).join('\r\n');
   await saveFile(`${kind==='b'?'Belegliste':'Rechnungsliste'}_${per.key}.csv`, csv, 'text/csv');
@@ -2421,6 +2638,10 @@ document.addEventListener('click', async e => {
   if (ds.ush) { const cur = period(ustKind(), UI.ustRef); UI.ustRef = shift(cur, +ds.ush).from; return render(); }
   if (ds.exk) { UI.exKind = ds.exk; UI.exRef = null; return render(); }
   if (ds.exs) { UI.exRef = shift(exPer(), +ds.exs).from; return render(); }
+  if (ds.jy) { UI.jy = jYear() + (+ds.jy); return render(); }
+  if (ds.ktdel != null) { const rows = ktRead(); const r = rows[+ds.ktdel]; const n = r && r[2] ? S.belege.filter(b=>b.kategorie===r[2]).length + SB().filter(t=>t.kategorie===r[2]).length : 0;
+    if (n && !confirm(`„${r[2]}“ wird noch von ${n} Beleg${n===1?'':'en'} genutzt. Trotzdem entfernen? Die Belege behalten den Namen, haben dann aber kein Konto.`)) return;
+    rows.splice(+ds.ktdel, 1); ktApply(rows); return render(); }
   if (ds.ref) { UI.reFilter = ds.ref; return render(); }
   if (ds.sb) return openStd(ds.sb);
   if (ds.sbup) { const [tid,key] = ds.sbup.split('|'); UI.pendingStd = { tid, key }; closeDlg(); return $('#fUp').click(); }
@@ -2565,6 +2786,14 @@ document.addEventListener('click', async e => {
     case 'unsent': { const per = period(ustKind(), UI.ustRef); delete S.ustva[per.key]; save(); return render(); }
     case 'demo': return demo();
     case 'csvb': return exportCsv('b');
+    case 'jxlsx': return exportYearXlsx();
+    case 'jdatev': return exportYearDatev();
+    case 'mig04': return openMig();
+    case 'mig04go': return migGo();
+    case 'ktsave': { if (ktSave(ktRead())) { render(); toast('Kontenliste gespeichert.'); } return; }
+    case 'ktadd': { const rows = ktRead(); ktApply(rows.filter(r=>r[0]||r[1])); S.konten.push(['','']); render(); setTimeout(()=>{ const x = $$('#kcard .kt_n'); x[x.length-1]?.focus(); }, 0); return; }
+    case 'ktdef': { if (!confirm('Kontenliste auf die SKR04-Vorgabe zurücksetzen? Eigene Kategorien gehen verloren, Belege behalten ihren Kategorienamen.')) return; S.konten = KAT04.map(x=>x.slice()); save(); render(); return; }
+    case 'dvsave': { const d = DV(); for (const k of ['berater','mandant','geld','wj','sklen','e19','e7','e0']) d[k] = ($('#dv_'+k)?.value||'').trim(); save(); render(); return toast('DATEV-Angaben gespeichert.'); }
     case 'csvr': return exportCsv('r');
     case 'print': return exportPrint();
     case 'backup': return backup();
