@@ -40,3 +40,14 @@ cd ../test && node t5.js      # Beispiel: Rechnungsprüfung, ZUGFeRD, XRechnung
 Die Tests erwarten Playwright und lokale Kopien der Bibliotheken unter `../val/`
 (werden über `page.route` statt der CDN-Adressen ausgeliefert). Ohne `window.claude` simulieren die
 Tests Claude-Antworten.
+
+## Dropbox direkt anbinden
+
+Nur in der GitHub-Version der App (Claude-Artefakte dürfen keine fremden Server ansprechen).
+
+1. Auf https://www.dropbox.com/developers/apps/create eine App anlegen: *Scoped access*, *Full Dropbox*.
+2. Unter *Permissions* `files.metadata.read`, `files.content.read` und `account_info.read` anhaken, *Submit*.
+3. Unter *Settings → OAuth 2 → Redirect URIs* die Adresse der App eintragen: `https://christianmuck78.github.io/Kerbai/app/`
+4. Den *App key* in Kontor unter Hochladen → Dropbox → Einrichtung eintragen und verbinden. Das App secret wird nicht gebraucht.
+
+Die Anmeldung läuft mit OAuth 2 und PKCE direkt zwischen Browser und Dropbox, nur mit Leserechten. Der Zugang bleibt im Browser (IndexedDB). Pro Ordner merkt sich die App einen Cursor und holt nur neue Dateien.

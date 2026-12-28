@@ -676,7 +676,8 @@ function vEingang(){
        <p class="note" style="margin:0">Sag nur, ob es eine Rechnung oder ein Beleg ist. Der Vorschlag der App ist schon markiert. Alles Weitere prüfst du danach unter Belege und Rechnungen.</p>
        <div class="list">${offen.map(einRow).join('')}</div></div>` : '')
    + `<div class="card"><h2>Quellen</h2><div class="srcs">
-      ${src('M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z', 'Ordner', folderInfo(), folderActs())}
+      ${(d => src('M7 3l5 3.2L7 9.4 2 6.2zM17 3l5 3.2-5 3.2-5-3.2zM2 12.6l5-3.2 5 3.2-5 3.2zM12 12.6l5-3.2 5 3.2-5 3.2zM7 17l5-3.2 5 3.2-5 3.2z', 'Dropbox', d.info, d.acts))(dbxSource())}
+      ${src('M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z', 'Ordner auf diesem Gerät', folderInfo(), folderActs())}
       ${src('M4 4h16v16H4zM4 6l8 7 8-7', 'E-Mail', MC().url && MC().user ? `Postfach ${esc(MC().user)}${S.mailState?.at ? ' · zuletzt ' + new Date(S.mailState.at).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'}) : ''}` : 'Postfach per Worker abrufen oder Mails als .eml-Datei hochladen', `<a class="btn sec sm" href="#mailbox">Postfach</a>`)}
       ${src('M12 16V4M7 9l5-5 5 5M4 20h16', 'Dateien', 'PDFs, Fotos und E-Mails (.eml), auch mehrere auf einmal', `<button class="btn sec sm" data-act="up">Dateien wählen</button>`)}
       ${src(CAM, 'Kamera', 'Kassenbon fotografieren. Scans werden direkt als Beleg angelegt.', `<button class="btn sm" data-act="cam">Scannen</button>`)}
@@ -689,7 +690,82 @@ function vEingang(){
 const DIR_OK = typeof window.showDirectoryPicker === 'function' && !window.claude && window.top === window.self;
 let DIRH = null, DIRPERM = '';
 async function dirLoad(){ if (!DIR_OK || DIRH) return; try { const h = await tx('img','readonly',s=>s.get('dirhandle_'+(TEN.current||''))); if (h && h.kind === 'directory') { DIRH = h; DIRPERM = await h.queryPermission({mode:'read'}); } } catch(_){} }
-function folderInfo(){ const f = ST().ordner; if (DIR_OK) return DIRH ? `${esc(DIRH.name)}${f?.at ? ' · zuletzt eingelesen ' + dDE(f.at) : ''}${DIRPERM==='granted' ? '' : ' · Zugriff beim nächsten Einlesen bestätigen'}` : 'Zum Beispiel deinen Dropbox-Ordner für Belege. Die App merkt sich den Ordner und liest nur neue Dateien.';
+/* Dropbox: direkte Anbindung per OAuth mit PKCE (ohne Server, ohne App-Secret, nur Leserechte). Tokens bleiben in diesem Browser. */
+const DBX_REDIRECT = location.origin + location.pathname.replace(/index\.html$/, '');
+const DBX = () => (ST().dropbox ||= { appKey:'', folders:[] });
+let DBXTOK = null, DBXBUSY = false, DBXTIMER = null;
+const b64url = u8 => btoa(String.fromCharCode(...u8)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+const dbxKey = () => 'dbx:' + (TEN.current || '');
+async function dbxTokLoad(){ if (DBXTOK) return DBXTOK; try { DBXTOK = await tx('kv','readonly',s=>s.get(dbxKey())) || null; } catch(_){} return DBXTOK; }
+async function dbxTokSave(t){ DBXTOK = t; try { if (t) await tx('kv','readwrite',s=>s.put(t, dbxKey())); else await tx('kv','readwrite',s=>s.delete(dbxKey())); } catch(_){} }
+async function dbxConnect(){ const key = (DBX().appKey||'').trim(); if (!key) return toast('Bitte zuerst den App-Schlüssel deiner Dropbox-App eintragen.');
+  const ver = b64url(crypto.getRandomValues(new Uint8Array(48))), ch = b64url(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(ver)))), st = b64url(crypto.getRandomValues(new Uint8Array(16)));
+  sessionStorage.setItem('dbx_pkce', JSON.stringify({ ver, st, ten: TEN.current }));
+  await saveNow();
+  location.href = 'https://www.dropbox.com/oauth2/authorize?' + new URLSearchParams({ client_id:key, response_type:'code', code_challenge:ch, code_challenge_method:'S256', redirect_uri:DBX_REDIRECT, token_access_type:'offline', state:st, scope:'files.metadata.read files.content.read account_info.read' }); }
+async function dbxBoot(){ const q = new URLSearchParams(location.search); if (!q.get('state') || !(q.get('code') || q.get('error'))) return;
+  const pk = JSON.parse(sessionStorage.getItem('dbx_pkce') || 'null'); history.replaceState(null, '', location.pathname + '#eingang'); sessionStorage.removeItem('dbx_pkce');
+  if (q.get('error')) return toast('Dropbox-Anmeldung abgebrochen.'); if (!pk || pk.st !== q.get('state')) return toast('Dropbox-Anmeldung ungültig. Bitte noch einmal verbinden.');
+  try { const res = await fetch('https://api.dropboxapi.com/oauth2/token', { method:'POST', body: new URLSearchParams({ code:q.get('code'), grant_type:'authorization_code', client_id:DBX().appKey, redirect_uri:DBX_REDIRECT, code_verifier:pk.ver }) });
+    const j = await res.json(); if (!res.ok || !j.access_token) throw new Error(j.error_description || j.error || res.status);
+    await dbxTokSave({ access:j.access_token, refresh:j.refresh_token, exp: Date.now() + (j.expires_in||14400)*1000 - 60e3 });
+    let acc = ''; try { acc = (await dbxApi('users/get_current_account', null)).email || ''; } catch(_){} DBX().account = acc; save(); render(); toast('Dropbox verbunden. Wähle jetzt die Ordner aus.'); dbxPick('');
+  } catch(e){ toast('Dropbox-Anmeldung fehlgeschlagen: ' + e.message); } }
+async function dbxAccess(){ const t = await dbxTokLoad(); if (!t) throw Object.assign(new Error('Nicht mit Dropbox verbunden.'), { code:'no_token' });
+  if (t.exp > Date.now()) return t.access;
+  const res = await fetch('https://api.dropboxapi.com/oauth2/token', { method:'POST', body: new URLSearchParams({ grant_type:'refresh_token', refresh_token:t.refresh, client_id:DBX().appKey }) }); const j = await res.json();
+  if (!res.ok || !j.access_token) { await dbxTokSave(null); throw Object.assign(new Error('Dropbox-Verbindung abgelaufen. Bitte neu verbinden.'), { code:'expired' }); }
+  t.access = j.access_token; t.exp = Date.now() + (j.expires_in||14400)*1000 - 60e3; await dbxTokSave(t); return t.access; }
+async function dbxApi(ep, body){ const tok = await dbxAccess(); const res = await fetch('https://api.dropboxapi.com/2/' + ep, { method:'POST', headers: Object.assign({ Authorization:'Bearer ' + tok }, body === null ? {} : { 'Content-Type':'application/json' }), body: body === null ? undefined : JSON.stringify(body) });
+  const txt = await res.text(); let j; try { j = JSON.parse(txt); } catch(_){ j = { error_summary: txt.slice(0,120) }; } if (!res.ok) throw Object.assign(new Error(j.error_summary || res.status), { status: res.status, j }); return j; }
+const dbxArg = o => JSON.stringify(o).replace(/[\u007f-\uffff]/g, c => '\\u' + c.charCodeAt(0).toString(16).padStart(4,'0'));
+async function dbxDownload(path, name){ const tok = await dbxAccess(); const res = await fetch('https://content.dropboxapi.com/2/files/download', { method:'POST', headers:{ Authorization:'Bearer ' + tok, 'Dropbox-API-Arg': dbxArg({ path }) } });
+  if (!res.ok) throw new Error('Download ' + res.status); const blob = await res.blob(); return new File([blob], name, { type: /\.pdf$/i.test(name) ? 'application/pdf' : /\.eml$/i.test(name) ? 'message/rfc822' : (blob.type || 'image/jpeg') }); }
+// Ordner wählen: kleine Ordnerliste zum Durchklicken
+async function dbxPick(path){ openDlg(`<header><h2>Dropbox-Ordner wählen</h2><button class="btn ghost" data-close>Schließen</button></header><p><span class="spin"></span> Ordner werden geladen …</p>`);
+  try { let j = await dbxApi('files/list_folder', { path, recursive:false, include_deleted:false, limit:500 }); const dirs = j.entries.filter(e=>e['.tag']==='folder'); while (j.has_more && dirs.length < 1000) { j = await dbxApi('files/list_folder/continue', { cursor:j.cursor }); dirs.push(...j.entries.filter(e=>e['.tag']==='folder')); }
+    dirs.sort((a,b)=>a.name.localeCompare(b.name,'de')); const up = path ? path.split('/').slice(0,-1).join('/') : null; const added = DBX().folders.some(f=>f.path.toLowerCase()===path.toLowerCase());
+    openDlg(`<header><h2>Dropbox-Ordner wählen</h2><button class="btn ghost" data-close>Fertig</button></header><p class="note" style="margin:0">Aktuell: <b>${esc(path || 'Dropbox (oberste Ebene)')}</b></p>
+      <div class="actions">${up !== null ? `<button class="btn ghost sm" data-dbxgo="${esc(up)}">‹ Zurück</button>` : ''}${path ? (added ? '<span class="chip c-g">✓ ist angebunden</span>' : `<button class="btn sm" data-dbxadd="${esc(path)}">Diesen Ordner anbinden</button>`) : ''}</div>
+      <div class="list" style="gap:6px;max-height:50vh;overflow:auto">${dirs.map(d=>`<button type="button" class="item" data-dbxgo="${esc(d.path_display)}" style="min-height:44px">${ico('M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z')}<span class="t"><b>${esc(d.name)}</b></span></button>`).join('') || '<p class="empty">Keine Unterordner.</p>'}</div>`);
+  } catch(e){ openDlg(`<header><h2>Dropbox</h2><button class="btn ghost" data-close>Schließen</button></header><p>${esc(e.message)}</p>`); } }
+async function dbxAdd(path, alles){ const f = { path, name: path.split('/').pop(), cursor:'', added: today() };
+  if (!alles) { try { f.cursor = (await dbxApi('files/list_folder/get_latest_cursor', { path, recursive:true, include_deleted:false })).cursor; } catch(e){ return toast('Ordner nicht lesbar: ' + e.message); } }
+  DBX().folders.push(f); save(); closeDlg(); render(); toast(alles ? `„${f.name}“ angebunden. Vorhandene Dateien werden jetzt übernommen.` : `„${f.name}“ angebunden. Ab jetzt kommen neue Dateien automatisch.`); if (alles) dbxScan(false); }
+const DBX_MAX = 15e6;
+async function dbxScan(auto){ if (DBXBUSY || !DBX().folders.length) return; if (!await dbxTokLoad()) { if (!auto) toast('Bitte zuerst mit Dropbox verbinden.'); return; }
+  DBXBUSY = true; if (location.hash === '#eingang') render(); const files = [], seen = (S.folderSeen ||= {}); let big = 0;
+  try { for (const f of DBX().folders) { let j = f.cursor ? await dbxApi('files/list_folder/continue', { cursor:f.cursor }) : await dbxApi('files/list_folder', { path:f.path, recursive:true, include_deleted:false, limit:2000 });
+      const take = es => { for (const e of es) { if (e['.tag'] !== 'file' || !DIR_EXT.test(e.name)) continue; const k = eKey(['dbx', e.id, e.rev||e.content_hash||e.size].join('|')); if (seen[k]) continue; if (e.size > DBX_MAX) { big++; seen[k] = today(); continue; } files.push({ e, k }); } };
+      take(j.entries); while (j.has_more) { j = await dbxApi('files/list_folder/continue', { cursor:j.cursor }); take(j.entries); }
+      f.cursor = j.cursor; f.at = Date.now(); }
+    save(); const got = [];
+    for (const { e, k } of files.slice(0, 60)) { try { const file = await dbxDownload(e.path_lower, e.name); file._dbx = e.path_display; got.push(file); seen[k] = today(); } catch(_){} }
+    if (files.length > 60) toast(`Noch ${files.length - 60} weitere Dateien, die kommen beim nächsten Abruf.`);
+    if (big) toast(`${big} Datei(en) über 15 MB übersprungen.`);
+    DBXBUSY = false; save();
+    if (got.length) { if (auto && dlg.open) toastAct(`${got.length} neue Dateien aus Dropbox.`, 'Übernehmen', () => handleUploads(got)); else await handleUploads(got); }
+    else { if (!auto) toast('Keine neuen Dateien in den Dropbox-Ordnern.'); if (location.hash === '#eingang') render(); }
+  } catch(e){ DBXBUSY = false; if (!auto || e.code === 'expired') toast(e.code === 'expired' || e.code === 'no_token' ? e.message : 'Dropbox-Abruf fehlgeschlagen: ' + e.message); if (e.status === 409) { DBX().folders.forEach(f => { if (String(e.message).includes('reset')) f.cursor = ''; }); save(); } if (location.hash === '#eingang') render(); }
+  finally { DBXBUSY = false; if (!DBXTIMER) DBXTIMER = setInterval(() => { if (!dlg.open && !document.hidden) dbxScan(true); }, 15 * 60e3); } }
+function dbxSource(){ const d = DBX(), connected = !!DBXTOK;
+  if (window.claude) return { info:'Die Dropbox-Anbindung gibt es nur in der Kontor-App auf GitHub, weil Claude-Artefakte keine Verbindung zu fremden Servern aufbauen dürfen.', acts:'' };
+  if (!d.appKey || !connected) return { info: d.appKey ? 'App-Schlüssel ist eingetragen. Jetzt einmal bei Dropbox anmelden.' : 'Ordner wie „Belege 2026“ direkt aus deiner Dropbox anbinden, auch mehrere. Die App holt nur neue Dateien.', acts: d.appKey ? `<button class="btn sm" data-act="dbxconnect">Mit Dropbox verbinden</button><button class="btn ghost sm" data-act="dbxsetup">Einrichtung</button>` : `<button class="btn sec sm" data-act="dbxsetup">Einrichten</button>` };
+  const last = Math.max(0, ...d.folders.map(f=>f.at||0));
+  return { info: `${d.account ? esc(d.account) + ' · ' : ''}${d.folders.length ? d.folders.map(f=>`<span class="chip c-n" style="margin:2px 4px 0 0">${esc(f.name)} <button type="button" class="btn ghost sm" data-dbxdel="${esc(f.path)}" aria-label="Ordner ${esc(f.name)} entfernen" style="min-height:0;padding:0 4px">×</button></span>`).join('') : 'Noch kein Ordner angebunden.'}${last ? `<br>zuletzt geprüft ${new Date(last).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'})}` : ''}`,
+    acts: `${d.folders.length ? `<button class="btn sm" data-act="dbxscan" ${DBXBUSY?'disabled':''}>${DBXBUSY ? '<span class="spin" style="width:14px;height:14px"></span> Wird geprüft …' : 'Jetzt prüfen'}</button>` : ''}<button class="btn ${d.folders.length?'ghost':'sec'} sm" data-act="dbxpick">+ Ordner</button><button class="btn ghost sm" data-act="dbxsetup">Einrichtung</button>` }; }
+function dbxSetup(){ const d = DBX();
+  openDlg(`<header><h2>Dropbox einrichten</h2><button class="btn ghost" data-close>Schließen</button></header>
+    <p>Einmalig legst du in Dropbox eine eigene kleine App an. So läuft alles direkt zwischen deinem Browser und deiner Dropbox, ohne fremden Server.</p>
+    <ol style="padding-left:20px;display:grid;gap:6px"><li>Öffne <a href="https://www.dropbox.com/developers/apps/create" target="_blank" rel="noopener">dropbox.com/developers/apps/create</a> und melde dich an.</li>
+      <li>Wähle <b>Scoped access</b>, dann <b>Full Dropbox</b>, und gib einen Namen ein, zum Beispiel „Kontor Belege“.</li>
+      <li>Im Reiter <b>Permissions</b> diese Häkchen setzen und unten auf <b>Submit</b> klicken: <code>files.metadata.read</code>, <code>files.content.read</code>, <code>account_info.read</code>.</li>
+      <li>Im Reiter <b>Settings</b> unter <b>OAuth 2 → Redirect URIs</b> genau diese Adresse eintragen und auf <b>Add</b> klicken:<br><code style="user-select:all">${esc(DBX_REDIRECT)}</code> <button type="button" class="btn ghost sm" data-copy="${esc(DBX_REDIRECT)}">Kopieren</button></li>
+      <li>Ebenfalls unter Settings den <b>App key</b> kopieren und hier eintragen. Das <b>App secret</b> brauchst du nicht.</li></ol>
+    <label>App key<input id="dbx_key" value="${esc(d.appKey||'')}" autocomplete="off" spellcheck="false"></label>
+    <div class="actions"><button class="btn" data-act="dbxsavekey">Speichern und verbinden</button>${DBXTOK ? '<button class="btn ghost" data-act="dbxlogout">Dropbox trennen</button>' : ''}</div>
+    <p class="note">Die App liest nur. Die Anmeldung bleibt in diesem Browser gespeichert. Auf jedem weiteren Gerät meldest du dich einmal an.</p>`); }
+function folderInfo(){ const f = ST().ordner; if (DIR_OK) return DIRH ? `${esc(DIRH.name)}${f?.at ? ' · zuletzt eingelesen ' + dDE(f.at) : ''}${DIRPERM==='granted' ? '' : ' · Zugriff beim nächsten Einlesen bestätigen'}` : 'Ein Ordner auf dem Computer. Die App merkt sich den Ordner und liest nur neue Dateien.';
   return `Ordner wählen, die App übernimmt nur Dateien, die neu sind.${f?.name ? ' Zuletzt: ' + esc(f.name) : ''} Dieser Browser kann sich den Ordner nicht merken, das geht nur in Chrome oder Edge am Computer.`; }
 function folderActs(){ if (DIR_OK) return DIRH ? `<button class="btn sm" data-act="dirscan">Neue Dateien einlesen</button><button class="btn ghost sm" data-act="dirpick">Anderer Ordner</button>` : `<button class="btn sec sm" data-act="dirpick">Ordner festlegen</button>`;
   return `<button class="btn sec sm" data-act="dirinput">Ordner wählen</button>`; }
@@ -2130,6 +2206,11 @@ document.addEventListener('click', async e => {
     if (what === 'zubeleg') { if (e.ref) await delRechnung(e.ref); e.status = 'offen'; e.ref = ''; await einConfirm(e, 'beleg'); return render(); }
     await einConfirm(e, what); return render(); }
   if (ds.be) { if (lpFired) { lpFired = false; return; } if (UI.sel && e.target.closest('#bList')) { UI.sel.has(ds.be) ? UI.sel.delete(ds.be) : UI.sel.add(ds.be); return selRefresh(); } return openBeleg(ds.be); }
+  if (ds.dbxgo !== undefined) return dbxPick(ds.dbxgo);
+  if (ds.dbxadd) { const pth = ds.dbxadd; return openDlg(`<header><h2>„${esc(pth.split('/').pop())}“ anbinden</h2><button class="btn ghost" data-close>Abbrechen</button></header><p>Sollen die Dateien, die schon im Ordner liegen, auch übernommen werden?</p><div class="actions"><button class="btn" data-dbxadd2="${esc(pth)}|neu">Nur neue ab jetzt</button><button class="btn sec" data-dbxadd2="${esc(pth)}|alles">Auch vorhandene übernehmen</button></div>`); }
+  if (ds.dbxadd2) { const [pth, w] = ds.dbxadd2.split('|'); return dbxAdd(pth, w === 'alles'); }
+  if (ds.dbxdel) { DBX().folders = DBX().folders.filter(f=>f.path!==ds.dbxdel); save(); render(); return toast('Ordner entfernt. Bereits übernommene Dateien bleiben.'); }
+  if (ds.copy) { try { await navigator.clipboard.writeText(ds.copy); toast('Kopiert.'); } catch(_){ toast('Kopieren ging nicht, bitte markieren und kopieren.'); } return; }
   if (ds.pcall) { UI['pc_'+ds.pcall] = true; return render(); }
   if (ds.task) { const x = tasks().find(y => y.k + '|' + y.id === ds.task); if (x && x.go) x.go(); return; }
   if (ds.dismiss) { S.dismissed[ds.dismiss] = true; save(); return render(); }
@@ -2173,6 +2254,12 @@ document.addEventListener('click', async e => {
     case 'einall': { const L = EIN().filter(x=>x.status==='offen' && x.vorschlag && !x.busy); let n = 0; for (const e of L) { if (await einConfirm(e, e.vorschlag, true)) n++; } save(); render(); return toast(`${n} Vorschläge übernommen. Die Prüfung machst du jetzt unter Belege und Rechnungen.`); }
     case 're2beleg': { const id = ds.id; const pb = await getImg('pdf_'+id); if (!pb) return toast('Das PDF fehlt auf diesem Gerät.'); const r0 = S.rechnungen.find(x=>x.id===id); const f = new File([unb64(pb)], r0?.pdfName || 'Beleg.pdf', { type:'application/pdf' });
       const e = EIN().find(x=>x.typ==='rechnung' && x.ref===id); await delRechnung(id); closeDlg(); if (e) { e.status = 'offen'; e.ref = ''; await einConfirm(e, 'beleg'); } else await handlePhoto(f, 'upload'); save(); render(); return toast('Als Beleg übernommen.'); }
+    case 'dbxsetup': return dbxSetup();
+    case 'dbxsavekey': { DBX().appKey = ($('#dbx_key').value||'').trim(); save(); if (!DBX().appKey) return toast('Bitte den App key eintragen.'); return dbxConnect(); }
+    case 'dbxconnect': return dbxConnect();
+    case 'dbxlogout': await dbxTokSave(null); DBX().account = ''; save(); closeDlg(); render(); return toast('Dropbox getrennt.');
+    case 'dbxpick': return dbxPick('');
+    case 'dbxscan': return dbxScan(false);
     case 'dirpick': return dirScan(true);
     case 'dirscan': return dirScan(false);
     case 'dirinput': return $('#fDir').click();
@@ -2344,7 +2431,7 @@ async function handleUploads(fs){
   const many = fs.length > 1; if (many || fs.some(isPdf)) openDlg(`<header><h2>Dateien werden vorsortiert</h2></header><p><span class="spin"></span> Rechnung oder Beleg? Die App macht auf dem Gerät einen Vorschlag, du bestätigst ihn unter „Zu klären“.</p>`);
   let n = { rechnung:0, beleg:0, unklar:0 };
   for (const f of fs) { const c = await classifyFile(f); n[c.kind]++;
-    const e = einAdd({ name:f.name||'Datei', mime:f.type, pdf:isPdf(f), typ: c.kind, vorschlag: c.kind==='unklar' ? '' : c.kind, why:c.why, mail: f._mail || null, status:'offen' });
+    const e = einAdd({ name:f.name||'Datei', mime:f.type, pdf:isPdf(f), typ: c.kind, vorschlag: c.kind==='unklar' ? '' : c.kind, why: f._dbx ? `Dropbox ${f._dbx.split('/').slice(-2,-1)[0]||''} · ${c.why}` : c.why, mail: f._mail || null, status:'offen' });
     try { await putImg('in_'+e.id, await fileToUrl(f)); e.hasFile = true; } catch(_){} }
   save(); closeDlg(); if (location.hash !== '#eingang') location.hash = '#eingang'; else render();
   toast(`${fs.length} Datei${many?'en':''} unter „Zu klären“: ${[n.beleg && `${n.beleg} vermutlich Beleg`, n.rechnung && `${n.rechnung} vermutlich Rechnung`, n.unklar && `${n.unklar} unklar`].filter(Boolean).join(', ')}.`);
@@ -2371,7 +2458,7 @@ $('#fRestore').addEventListener('change', async e => {
 addEventListener('hashchange', () => { closeDlg(); render(); window.scrollTo(0,0); });
 addEventListener('claude:export', e => e.detail.setRows && e.detail.setRows('#view', S.belege.map(b=>({Datum:b.datum,Händler:b.haendler,Kategorie:b.kategorie,Brutto:de2(bGross(b))}))));
 
-load().then(()=>{ applySettings(); if (!S.profile.zeitraum) Object.assign(S.profile, { status:S.profile.status||'regel', zeitraum:'quartal', versteuerung:'ist', skr:'SKR03' }); render(); });
+load().then(async ()=>{ await dbxTokLoad(); await dbxBoot(); if (DBXTOK && DBX().folders.length && !window.claude) setTimeout(() => dbxScan(true), 1500); applySettings(); if (!S.profile.zeitraum) Object.assign(S.profile, { status:S.profile.status||'regel', zeitraum:'quartal', versteuerung:'ist', skr:'SKR03' }); render(); });
 }
 </script>
 </body>
