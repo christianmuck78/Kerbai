@@ -1,0 +1,23 @@
+// Zeitraum-Auswahl in Belegen, Rechnungen und To-dos; Belege ohne Datum fallen nicht heraus; "Alle" wählt nur den Zeitraum
+const { chromium } = require('playwright');
+(async () => { const b = await chromium.launch(); const p = await (await b.newContext({viewport:{width:1280,height:900}})).newPage(); let err = 0;
+  p.on('pageerror', e => { err++; console.log('ERR', e.message); });
+  await p.goto('http://localhost:8765/app/index.html?selftest#belege'); await p.waitForTimeout(700);
+  const R = src => p.evaluate(s => window.__kt.run(s), src);
+  await R(`S.standard = []; S.dismissed = {}; S.dubletten = [];
+    const mk = (id, datum, h) => ({ id, created:'2026-01-01', quelle:'upload', haendler:h, datum, kategorie:'Bürobedarf', pos:[{satz:19,brutto:10}], betrieblich:null });
+    S.belege = [mk('q3','2026-08-10','Sommer AG'), mk('q4a','2026-11-02','Herbst GmbH'), mk('q4b','2026-12-15','Winter KG'), mk('nd','','Ohne Datum')];
+    S.rechnungen = [{id:'r3',nummer:'2026003',kunde:'A',datum:'2026-09-01',netto19:100,bezahltAm:''},{id:'r4',nummer:'2026004',kunde:'B',datum:'2026-11-20',netto19:100,bezahltAm:''}];
+    render(); 0`);
+  const names = () => p.locator('#bList .item b').allInnerTexts();
+  console.log('Alle:', (await names()).join(', '));
+  await p.click('[data-zrk=quartal]'); await p.waitForTimeout(150);
+  console.log('Quartal', await p.locator('[data-zrs="1"]').evaluate(e=>e.previousElementSibling.textContent), ':', (await names()).join(', '));
+  console.log('Hinweis ohne Datum:', await p.locator('.warn', {hasText:'ohne Datum'}).count(), '| zu prüfen:', (await p.locator('.card h2', {hasText:'Belege zu prüfen'}).innerText()));
+  await p.click('[data-zrs="-1"]'); await p.waitForTimeout(150); console.log('Q3:', (await names()).join(', '));
+  await p.click('[data-zrk=quartal]'); await R("UI.sel = new Set(); render(); 0"); await p.click('[data-act=selall]'); await p.waitForTimeout(100);
+  console.log('Alle ausgewählt im Quartal:', await R('[...UI.sel].sort().join(",")'));
+  await R("location.hash = '#rechnungen'; 0"); await p.waitForTimeout(300); await R("UI.reFilter='alle'; render(); 0");
+  console.log('Rechnungen Q4:', (await p.locator('#view .list .item b').allInnerTexts()).join(', '), '| Umsatzsteuer-Zeitraum folgt:', await R('UI.ustRef'));
+  await p.screenshot({ path: process.argv[2] + '/zeitraum.png' });
+  console.log(err ? 'FEHLER' : 'ALLES OK'); await b.close(); })();

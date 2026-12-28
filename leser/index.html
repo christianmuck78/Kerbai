@@ -179,7 +179,7 @@ const katKonto = k => (KATS().find(x=>x[0]===k)||[])[1] || '';
 const DV = () => (S.datev ||= {});
 const DVDEF = () => P().skr === 'SKR04' ? { e19:'4400', e7:'4300' } : { e19:'8400', e7:'8300' };
 const dv = k => { const v = DV()[k]; return (v != null && v !== '') ? v : (DVDEF()[k] || (k==='wj' ? '01.01.' : k==='sklen' ? '4' : '')); };
-const KVER = '2026-12-28.19';
+const KVER = '2026-12-28.20';
 let NEWVER = '';
 async function verCheck(){ if (window.claude || !/^https?:$/.test(location.protocol)) return; try { const t = await (await fetch(location.pathname + '?v=' + Date.now(), { cache:'no-store' })).text(); const m = t.match(/const KVER = '([^']+)'/);
     if (m && m[1] !== KVER && m[1] !== NEWVER) { NEWVER = m[1]; render(); toastAct('Es gibt eine neue Version der App.', 'Jetzt laden', () => location.reload()); } } catch(_){} }
@@ -664,7 +664,7 @@ function vVorrat(){
     `<div class="card"><p class="note">Ein Zeitraum lässt sich erst sauber abschließen, wenn hier nichts mehr offen ist. Unsichere Einschätzungen landen hier zur Bestätigung.</p>
     <div class="list">${T.map(taskRow).join('') || '<p class="empty">✓ Alles erledigt.</p>'}</div></div>`;
 }
-function selList(){ const f = UI.belegFilter.toLowerCase(); return S.belege.filter(b => !f || [b.haendler,b.kategorie,b.datum].join(' ').toLowerCase().includes(f)); }
+function selList(){ const f = UI.belegFilter.toLowerCase(); return S.belege.filter(b => inZb(b) && (!f || [b.haendler,b.kategorie,b.datum].join(' ').toLowerCase().includes(f))); }
 function selBar(){ if (!S.belege.length) return ''; if (!UI.sel) return `<div style="display:flex;justify-content:flex-end"><button type="button" class="btn ghost sm" data-act="selon">Mehrere auswählen</button></div>`;
   const n = UI.sel.size, all = selList().length && selList().every(b=>UI.sel.has(b.id));
   return `<div class="selbar"><b style="flex:1 1 100%">${n} ausgewählt</b><button type="button" class="btn ghost sm" data-act="selall">${all?'Keine':'Alle'}</button><button type="button" class="btn sec sm" data-act="selread" ${n?'':'disabled'}>Neu auslesen</button><button type="button" class="btn sm" data-act="seldel" ${n?'':'disabled'} style="${n?'background:var(--red,#b3261e);border-color:var(--red,#b3261e)':''}">Löschen</button><button type="button" class="btn sec sm" data-act="seloff">Fertig</button></div>`; }
@@ -899,31 +899,41 @@ async function einBeleg(e, f){ const n = S.belege.length; await handlePhoto(f, '
 const eAb = () => P().umsatzGross ? '2027-01-01' : '2028-01-01';
 const eNeeded = r => !!r.datum && r.datum >= eAb();
 const TRANK = ['FEHLER','PRÜFEN','NEU SCANNEN','BESTÄTIGEN','NACHTRAGEN','STANDARD','ZAHLUNG','E-RECHNUNG'];
-function pruefCard(area, title){ const T = tasks().filter(t=>t.area===area).sort((a,b)=>TRANK.indexOf(a.k)-TRANK.indexOf(b.k)); if (!T.length) return '';
+/* Zeitraum-Auswahl für Belege, Rechnungen und To-dos */
+const zrPer = () => { const k = UI.zrKind || 'alle'; return k === 'alle' ? null : period(k, UI.zrRef || undefined); };
+const inZ = d => { const per = zrPer(); return !per || (!!d && inP(d, per)); };
+const inZb = b => !b.datum || inZ(b.datum); // Belege ohne Datum fallen nie heraus
+function zrBar(){ const k = UI.zrKind || 'alle', per = zrPer();
+  const segs = [['monat','Monat'],['quartal','Quartal'],['jahr','Jahr'],['alle','Alle']].map(([x,l])=>`<button type="button" data-zrk="${x}" aria-pressed="${k===x}">${l}</button>`).join('');
+  return `<div class="card" style="padding:10px 14px;flex-direction:row;flex-wrap:wrap;align-items:center;gap:10px"><b style="font-size:14px">Zeitraum</b><div class="seg" role="group" aria-label="Zeitraum">${segs}</div>
+    ${per?`<div class="actions" style="margin:0"><button class="btn sec sm" data-zrs="-1" aria-label="Zeitraum zurück">‹</button><b style="min-width:120px;text-align:center">${esc(per.label)}</b><button class="btn sec sm" data-zrs="1" aria-label="Zeitraum vor">›</button>${per.key!==period(k).key?`<button class="btn ghost sm" data-zrk="${k}">Aktuell</button>`:''}</div>`:'<span class="note">alle Zeiträume</span>'}</div>`; }
+function taskDate(t){ if (t.area==='belege') { const b = S.belege.find(x=>x.id===t.id); return b ? (b.datum || '') : null; } if (t.area==='rechnungen') { const r = S.rechnungen.find(x=>x.id===t.id); return r ? (r.datum || '') : null; } return null; }
+function pruefCard(area, title){ const T = tasks().filter(t=>t.area===area).filter(t => { const d = taskDate(t); return d === null || d === '' || inZ(d); }).sort((a,b)=>TRANK.indexOf(a.k)-TRANK.indexOf(b.k)); if (!T.length) return '';
   const open = UI['pc_'+area] || T.length <= 5, list = open ? T : T.slice(0,5);
   return `<div class="card"><div class="head"><h2>${title} · ${T.length}</h2></div><div class="list">${list.map(taskRow).join('')}</div>${open ? '' : `<button class="btn ghost sm" data-pcall="${area}">Alle ${T.length} zeigen</button>`}</div>`; }
 function vBelege(){
-  const f = UI.belegFilter.toLowerCase();
-  const list = S.belege.filter(b => !f || [b.haendler,b.kategorie,b.datum].join(' ').toLowerCase().includes(f)).sort((a,b)=>(b.datum||'').localeCompare(a.datum||''));
+  const list = selList().sort((a,b)=>(b.datum||'').localeCompare(a.datum||''));
+  const ohneD = zrPer() ? list.filter(b=>!b.datum).length : 0;
   return header(`${S.belege.length} Belege`, 'Belege', `<a class="btn" href="#eingang">${ico(CAM)}Scannen oder hochladen</a><button class="btn ghost" data-act="new">Ohne Bild erfassen</button>${window.claude ? '<button class="btn ghost" data-act="paketread">Paket von GitHub auslesen</button>' : ''}`)
-   + waitBox() + (DUP().length ? `<div class="card" style="padding:10px 14px">${dupLink()}</div>` : '') + pruefCard('belege', 'Belege zu prüfen') + `<div class="card"><div class="head"><h2>Standardbelege · ${SB().length}</h2><button class="btn sec sm" data-act="newsb">+ Standardbeleg</button></div>
+   + zrBar() + waitBox() + (DUP().length ? `<div class="card" style="padding:10px 14px">${dupLink()}</div>` : '') + pruefCard('belege', 'Belege zu prüfen') + `<div class="card"><div class="head"><h2>Standardbelege · ${SB().length}</h2><button class="btn sec sm" data-act="newsb">+ Standardbeleg</button></div>
         <p class="note">Wiederkehrende Kosten wie Miete, Telefon oder Software-Abos. Die App erinnert, wenn der Beleg des Monats fehlt, ordnet neue Belege automatisch zu und vergleicht den Betrag. Fehlt ein Beleg, lädst du ihn hoch oder buchst ohne Beleg.</p>
         <div class="list">${SB().map(sbRow).join('') || '<p class="empty">Noch keine Standardbelege. Leg einen an, oder öffne einen Beleg und tippe „Als Standardbeleg merken“.</p>'}</div></div>
       <div class="card"><label>Suchen<input id="bSearch" type="search" value="${esc(UI.belegFilter)}" placeholder="Händler, Kategorie oder Datum"></label>
       <div id="bSel">${selBar()}</div>
+      ${ohneD?`<div class="warn">${ohneD} Beleg${ohneD===1?'':'e'} ohne Datum ${ohneD===1?'steht':'stehen'} in jedem Zeitraum mit in der Liste. Trag das Datum am Beleg nach.</div>`:''}
       <div class="list" id="bList">${list.map(beRow).join('') || '<p class="empty">Noch keine Belege. Fotografiere einen Beleg oder lade eine Datei hoch.</p>'}</div></div>
       <p class="note">Hinweis: Den Belegeingang per E-Mail-Postfach und aus Dropbox gibt es in diesem Prototyp noch nicht.</p>`;
 }
-function reList(){ const fl = UI.reFilter; return S.rechnungen.filter(r => fl==='alle' || (fl==='offen' ? !r.bezahltAm : !!r.bezahltAm)); }
+function reList(){ const fl = UI.reFilter; return S.rechnungen.filter(r => (!r.datum || inZ(r.datum)) && (fl==='alle' || (fl==='offen' ? !r.bezahltAm : !!r.bezahltAm))); }
 function rselBar(list){ if (!S.rechnungen.length) return ''; if (!UI.rsel) return `<div style="display:flex;justify-content:flex-end"><button type="button" class="btn ghost sm" data-act="rselon">Mehrere auswählen</button></div>`;
   const n = UI.rsel.size, all = list.length && list.every(r=>UI.rsel.has(r.id));
   return `<div class="selbar"><b style="flex:1 1 100%">${n} ausgewählt</b><button type="button" class="btn ghost sm" data-act="rselall">${all?'Keine':'Alle'}</button><button type="button" class="btn sm" data-act="rseldel" ${n?'':'disabled'} style="${n?'background:var(--red,#b3261e);border-color:var(--red,#b3261e)':''}">Löschen</button><button type="button" class="btn sec sm" data-act="rselkunde" ${n?'':'disabled'}>Kunde neu erkennen</button><button type="button" class="btn sec sm" data-act="rseloff">Fertig</button></div>`; }
 async function delRechnung(id){ S.rechnungen = S.rechnungen.filter(x=>x.id!==id); await delImg('pdf_'+id); for (const e of (S.eingang||[])) if (e.typ==='rechnung' && e.ref===id) e.ref = ''; }
 function vRechnungen(){
-  const fl = UI.reFilter; const list = S.rechnungen.filter(r => fl==='alle' || (fl==='offen' ? !r.bezahltAm : !!r.bezahltAm)).sort((a,b)=>(b.datum||'').localeCompare(a.datum||''));
+  const fl = UI.reFilter; const list = reList().sort((a,b)=>(b.datum||'').localeCompare(a.datum||''));
   const segs = [['offen','Offen'],['bezahlt','Bezahlt'],['alle','Alle']].map(([k,l])=>`<button type="button" data-ref="${k}" aria-pressed="${fl===k}">${l}</button>`).join('');
   return header('Ausgangsrechnungen', 'Rechnungen', `${VL()?'<button class="btn" data-act="newinv">+ Rechnung schreiben</button>':''}<a class="btn ${VL()?'sec':''}" href="#eingang">Rechnungs-PDF hochladen</a><button class="btn sec" data-act="vl">${VL()?'Vorlage':'Vorlage aus meinen Rechnungen'}</button><button class="btn ghost sm" data-act="newre">Ohne PDF erfassen</button>`)
-   + pruefCard('rechnungen', 'Rechnungen zu prüfen') + `<div class="card"><div class="seg" role="group" aria-label="Filter">${segs}</div>
+   + zrBar() + pruefCard('rechnungen', 'Rechnungen zu prüfen') + `<div class="card"><div class="seg" role="group" aria-label="Filter">${segs}</div>
      ${rselBar(list)}<div class="list">${list.map(reRow).join('') || '<p class="empty">Keine Rechnungen in dieser Ansicht.</p>'}</div>
      <p class="note">Lade deine fertige Rechnung als PDF hoch, zum Beispiel aus InDesign. Die App prüft sie gegen deinen Kundenstamm und die Pflichtangaben und erzeugt daraus eine ZUGFeRD-Rechnung, für Behörden zusätzlich eine XRechnung. „Bezahlt am“ setzt du von Hand. Der Kontoauszug-Abgleich folgt später.</p></div>`;
 }
@@ -2338,7 +2348,7 @@ function todoList(){ const L = [];
   const ohneE = S.rechnungen.filter(r => r.quelle==='pdf' && !r.zugferdAm && !eNeeded(r)); if (ohneE.length && !S.dismissed['einfo'+eAb()]) L.push({ kind:'einfo', n:ohneE.length, id:'einfo' });
   return L.sort((a,c)=>String(a.o?.due||a.b?.datum||'').localeCompare(String(c.o?.due||c.b?.datum||''))); }
 function vTodos(){
-  const L = todoList();
+  const L = todoList().filter(x => x.kind === 'einfo' || inZ(x.o ? x.o.due : x.b?.datum));
   const row = x => { if (x.kind === 'einfo') { const bis = dDE(iso(new Date(+eAb().slice(0,4)-1, 11, 31)));
       return `<div class="item" style="cursor:default;flex-wrap:wrap"><span class="chip c-n">HINWEIS</span><span class="t"><b>${x.n} Rechnung${x.n===1?'':'en'} ohne E-Rechnung</b><small>Das ist in Ordnung: Rechnungen bis ${bis} dürfen noch als normales PDF verschickt werden. Ab ${dDE(eAb())} brauchen Rechnungen an Unternehmen eine E-Rechnung (ZUGFeRD oder XRechnung). Erzeugen kannst du sie jederzeit an der Rechnung.</small></span>
         <span class="actions" style="margin:0"><a class="btn sec sm" href="#rechnungen">Rechnungen</a><button class="btn ghost sm" data-todook="einfo${eAb()}">Ausblenden</button></span></div>`; }
@@ -2352,7 +2362,7 @@ function vTodos(){
       <span class="actions" style="margin:0"><button class="btn sm" data-sbup="${t.id}|${o.key}">Beleg hochladen</button>${x.kind==='offen'?`<button class="btn sec sm" data-sbask="${t.id}|${o.key}">Andere Optionen</button>`:''}<button class="btn ghost sm" data-todook="todo${x.id}" title="Kein Beleg nötig, nicht mehr erinnern">Kein Beleg nötig</button></span></div>`; };
   
   return header('Was noch zu tun ist', 'To-dos')
-   + `<div class="card"><div class="head"><div><h2>Offene Punkte</h2><p class="note">Posten, bei denen „An fehlende Belege erinnern“ aus ist (zum Beispiel ein Mietvertrag als Dauerrechnung), erscheinen hier nicht. Lädst du einen Beleg hoch, ordnet die App ihn direkt dem Posten und Monat zu und ersetzt den Standardwert. Kommt der Beleg über Dropbox, E-Mail oder einen Ordner, erledigt sich das To-do, sobald er ausgelesen ist.</p></div></div>
+   + zrBar() + `<div class="card"><div class="head"><div><h2>Offene Punkte</h2><p class="note">Posten, bei denen „An fehlende Belege erinnern“ aus ist (zum Beispiel ein Mietvertrag als Dauerrechnung), erscheinen hier nicht. Lädst du einen Beleg hoch, ordnet die App ihn direkt dem Posten und Monat zu und ersetzt den Standardwert. Kommt der Beleg über Dropbox, E-Mail oder einen Ordner, erledigt sich das To-do, sobald er ausgelesen ist.</p></div></div>
       <div class="list">${L.map(row).join('') || '<p class="empty">Alles erledigt.</p>'}</div></div>`;
 }
 
@@ -2743,7 +2753,7 @@ function render(){
   einThumbs();
   document.querySelectorAll('img[data-img]').forEach(async el => { const s = await getImg(el.dataset.img); if (s) el.src = s; else el.replaceWith(Object.assign(document.createElement('span'),{className:'thumb'})); });
 }
-function rerenderList(){ const f = UI.belegFilter.toLowerCase(); const list = S.belege.filter(b => !f || [b.haendler,b.kategorie,b.datum].join(' ').toLowerCase().includes(f)).sort((a,b)=>(b.datum||'').localeCompare(a.datum||'')); $('#bList').innerHTML = list.map(beRow).join('') || '<p class="empty">Keine Treffer.</p>'; document.querySelectorAll('#bList img[data-img]').forEach(async el => { const s = await getImg(el.dataset.img); if (s) el.src = s; }); }
+function rerenderList(){ const list = selList().sort((a,b)=>(b.datum||'').localeCompare(a.datum||'')); $('#bList').innerHTML = list.map(beRow).join('') || '<p class="empty">Keine Treffer.</p>'; document.querySelectorAll('#bList img[data-img]').forEach(async el => { const s = await getImg(el.dataset.img); if (s) el.src = s; }); }
 
 /* ---------- Ereignisse ---------- */
 document.addEventListener('click', async e => {
@@ -2754,6 +2764,8 @@ document.addEventListener('click', async e => {
   if (ds.shift) { const cur = UI.perRef ? period(UI.per, UI.perRef) : period(UI.per); UI.perRef = shift(cur, +ds.shift).from; return render(); }
   if (ds.ush) { const cur = period(ustKind(), UI.ustRef); UI.ustRef = shift(cur, +ds.ush).from; return render(); }
   if (ds.exk) { UI.exKind = ds.exk; UI.exRef = null; return render(); }
+  if (ds.zrk) { UI.zrKind = ds.zrk; UI.zrRef = null; if (UI.sel) UI.sel.clear(); if (UI.rsel) UI.rsel.clear(); const pz = zrPer(); if (pz && pz.kind === ustKind()) UI.ustRef = pz.from; return render(); }
+  if (ds.zrs) { UI.zrRef = shift(zrPer(), +ds.zrs).from; if (UI.sel) UI.sel.clear(); if (UI.rsel) UI.rsel.clear(); const pz = zrPer(); if (pz.kind === ustKind()) UI.ustRef = pz.from; return render(); }
   if (ds.exs) { UI.exRef = shift(exPer(), +ds.exs).from; return render(); }
   if (ds.jy) { UI.jy = jYear() + (+ds.jy); return render(); }
   if (ds.ktdel != null) { const rows = ktRead(); const r = rows[+ds.ktdel]; const n = r && r[2] ? S.belege.filter(b=>b.kategorie===r[2]).length + SB().filter(t=>t.kategorie===r[2]).length : 0;
@@ -2851,7 +2863,7 @@ document.addEventListener('click', async e => {
     case 'dirinput': return $('#fDir').click();
     case 'einclear': for (const e of EIN().filter(x=>x.status!=='offen')) einDel(e); save(); return render();
     case 'seloff': UI.sel = null; return selRefresh();
-    case 'selall': { const L = selList(); if (L.every(b=>UI.sel.has(b.id))) UI.sel.clear(); else L.forEach(b=>UI.sel.add(b.id)); return selRefresh(); }
+    case 'selall': { const L = selList().filter(b => !zrPer() || b.datum); if (L.every(b=>UI.sel.has(b.id))) UI.sel.clear(); else L.forEach(b=>UI.sel.add(b.id)); return selRefresh(); }
     case 'seldel': { const n = UI.sel?.size; if (!n) return; openDlg(`<header><h2>${n} Beleg${n===1?'':'e'} löschen?</h2></header><p>Die Belege und ihre Bilder werden aus diesem Browser entfernt. Das lässt sich nicht rückgängig machen.</p><div class="actions"><button class="btn" data-act="seldel2" style="background:var(--red,#b3261e);border-color:var(--red,#b3261e)">${n} löschen</button><button class="btn sec" data-close>Abbrechen</button></div>`); return; }
     case 'seldel2': { const ids = [...(UI.sel||[])]; S.belege = S.belege.filter(x=>!UI.sel.has(x.id)); for (const id of ids) { await delImg(id); try { await delImg('orig_'+id); } catch(_){} } save(); UI.sel = null; closeDlg(); render(); return toast(`${ids.length} Beleg${ids.length===1?'':'e'} gelöscht.`); }
     case 'delb2': S.belege = S.belege.filter(x=>x.id!==ds.id); await delImg(ds.id); save(); closeDlg(); return render();
