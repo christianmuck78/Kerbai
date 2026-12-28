@@ -143,7 +143,7 @@ body.leser .side,body.leser .tabbar,body.leser .mmenu{display:none!important}bod
 </div>
 
 <input type="file" id="fCam" accept="image/*" capture="environment" hidden>
-<input type="file" id="fUp" accept="image/*,application/pdf" multiple hidden>
+<input type="file" id="fUp" accept="image/*,application/pdf,.eml,message/rfc822" multiple hidden>
 <input type="file" id="fPaket" accept=".json,application/json" hidden>
 <input type="file" id="fRe" accept="image/*,application/pdf" multiple hidden>
 <input type="file" id="fVl" accept="application/pdf" multiple hidden>
@@ -613,19 +613,57 @@ async function einFile(e){ const u = await getImg('in_'+e.id); if (!u) return nu
 function einRow(e){
   const b = e.typ==='beleg' && e.ref ? S.belege.find(x=>x.id===e.ref) : null, re = e.typ==='rechnung' && e.ref ? S.rechnungen.find(x=>x.id===e.ref) : null;
   const typChip = e.status==='offen' && e.typ==='unklar' ? '<span class="chip c-y">● Rechnung oder Beleg?</span>' : e.status==='offen' ? '<span class="chip c-y">● Rechnung noch prüfen</span>' : e.typ==='rechnung' ? (re ? '<span class="chip c-g">✓ Rechnung</span>' : '<span class="chip c-n">Rechnung gelöscht</span>') : (b ? '<span class="chip c-g">✓ Beleg</span>' : '<span class="chip c-n">Beleg gelöscht</span>');
-  const sub = `${dDE(e.at)} · ${esc(e.why||'')}`;
+  const sub = `${dDE(e.at)} · ${esc(e.why||'')}${e.mail ? ` · ✉ ${esc(e.mail.from)}${e.mail.subject ? ': ' + esc(e.mail.subject.slice(0,60)) : ''}` : ''}`;
   let act = '';
   if (e.status==='offen' && e.typ==='unklar') act = `${e.pdf?`<button type="button" class="btn sm" data-ein="${e.id}|rechnung">Ist eine Rechnung</button>`:''}<button type="button" class="btn ${e.pdf?'sec':''} sm" data-ein="${e.id}|beleg">Ist ein Beleg</button>`;
   else if (e.status==='offen') act = `<button type="button" class="btn sm" data-ein="${e.id}|rechnung">Prüfen</button><button type="button" class="btn ghost sm" data-ein="${e.id}|beleg">Ist ein Beleg</button>`;
   else if (b) act = `<button type="button" class="btn ghost sm" data-be="${b.id}">Öffnen</button>${e.pdf && e.hasFile ? `<button type="button" class="btn ghost sm" data-ein="${e.id}|zurechnung">Ist eine Rechnung</button>` : ''}`;
   else if (re) act = `<button type="button" class="btn ghost sm" data-re="${re.id}">Öffnen</button>`;
   return `<div class="item" style="cursor:default"><button type="button" class="thumbbtn" data-einview="${e.id}" aria-label="Vorschau groß anzeigen"><img class="thumb" data-inth="${e.id}" alt=""></button><span class="t"><b>${esc(b?.haendler || (re ? re.nummer+' · '+re.kunde : '') || e.name)}</b><small>${sub}</small></span>${typChip}<span class="actions" style="gap:6px">${act}</span></div>`; }
+/* E-Mail-Postfach (IMAP, z. B. Strato) über den eigenen Kontor-Postfach-Worker. Das Passwort bleibt nur im Arbeitsspeicher. */
+let MAILPASS = '', MAILBUSY = false, MAILTIMER = null, MAILLAST = null;
+const MC = () => (ST().mail ||= { url:'', user:'', box:'INBOX' });
+function mailCard(){ const m = MC(), st = S.mailState || {};
+  if (window.claude) return `<div class="card"><h2>E-Mail-Postfach</h2><p class="note" style="margin:0">Den Abruf aus deinem Postfach gibt es nur in der Kontor-App auf GitHub, weil Claude-Artefakte keine Verbindung zu fremden Servern aufbauen dürfen. Hier kannst du Mails als .eml-Datei hochladen.</p></div>`;
+  const ready = m.url && m.user;
+  return `<div class="card"><div class="head"><h2>E-Mail-Postfach</h2>${MAILLAST ? `<span class="chip ${MAILLAST.ok?'c-g':'c-r'}">${MAILLAST.ok?'✓':'▲'} ${esc(MAILLAST.text)}</span>` : ''}</div>
+    <p class="note" style="margin:0">Kontor holt neue Mails mit PDF- oder Bild-Anhang aus deinem Postfach und sortiert die Anhänge wie beim Hochladen. Solange die App offen ist, schaut sie alle 15 Minuten nach. Das Passwort gibst du pro Sitzung ein. Es wird nicht gespeichert und geht nur an deinen eigenen Postfach-Worker.</p>
+    <div class="form"><label>E-Mail-Adresse<input id="m_user" type="email" autocomplete="username" value="${esc(m.user)}" placeholder="buero@deine-domain.de"></label>
+      <label>Passwort (nur für diese Sitzung)<input id="m_pass" type="password" autocomplete="current-password" value="" placeholder="${MAILPASS ? '•••••• eingegeben' : ''}"></label></div>
+    <details${ready ? '' : ' open'}><summary class="note" style="cursor:pointer">Einrichtung: Worker-Adresse und Ordner</summary><div class="form" style="margin-top:8px"><label>Adresse deines Postfach-Workers<input id="m_url" type="url" value="${esc(m.url)}" placeholder="https://kontor-postfach.<name>.workers.dev"></label><label>Ordner<input id="m_box" value="${esc(m.box||'INBOX')}"></label></div>
+      <p class="note">Den Worker richtest du einmal in deinem Cloudflare-Konto ein, die Anleitung steht im Repository unter worker/README.md.${st.lastUid ? ` Zuletzt gelesen bis Mail ${st.lastUid}.` : ''}</p></details>
+    <div class="actions"><button class="btn" data-act="mailcheck" ${MAILBUSY?'disabled':''}>${MAILBUSY ? '<span class="spin" style="width:14px;height:14px"></span> Postfach wird gelesen …' : 'Postfach jetzt prüfen'}</button>${st.lastUid ? '<button class="btn ghost sm" data-act="mailreset">Von vorn (letzte 60 Tage)</button>' : ''}</div></div>`; }
+function mailForm(){ const m = MC(); if ($('#m_user')) { m.user = $('#m_user').value.trim(); if ($('#m_pass').value) MAILPASS = $('#m_pass').value; m.url = $('#m_url').value.trim().replace(/\/+$/,''); m.box = $('#m_box').value.trim() || 'INBOX'; save(); } }
+const MAIL_ERR = { login_failed:'Anmeldung abgelehnt. Stimmen E-Mail-Adresse und Passwort?', connect_failed:'Der Worker erreicht das Postfach nicht.', timeout:'Das Postfach hat zu lange gebraucht. Gleich noch einmal versuchen.', no_credentials:'Bitte das Passwort eingeben.', unauthorized:'Der Worker verlangt einen Zugangsschlüssel.', imap_error:'Das Postfach hat die Anfrage abgelehnt.' };
+async function mailCheck(auto){
+  if (MAILBUSY) return; mailForm(); const m = MC();
+  if (!m.url || !/^https:\/\//.test(m.url)) { if (!auto) toast('Bitte zuerst die Adresse deines Postfach-Workers eintragen (beginnt mit https://).'); return; }
+  if (!m.user || !MAILPASS) { if (!auto) toast('Bitte E-Mail-Adresse und Passwort eingeben.'); return; }
+  MAILBUSY = true; if (location.hash === '#eingang') render(); const files = []; let mails = 0, big = 0, rounds = 0, more = false;
+  try { do { const st = S.mailState && S.mailState.box === m.box ? S.mailState : { box: m.box };
+      const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 40000);
+      let res; try { res = await fetch(m.url, { method:'POST', headers:{ 'content-type':'application/json' }, body: JSON.stringify({ user: m.user, pass: MAILPASS, box: m.box, uidvalidity: st.uidvalidity || 0, lastUid: st.lastUid || 0, days: 60, max: 15 }), signal: ctl.signal }); } finally { clearTimeout(to); }
+      const j = await res.json().catch(() => ({ error:'bad_reply' }));
+      if (!res.ok || j.error) { if (j.error === 'login_failed') MAILPASS = ''; throw Object.assign(new Error(j.message || j.error), { code: j.error || 'http_' + res.status }); }
+      for (const x of j.mails || []) { if (x.tooBig) { big++; continue; } mails++; const raw = atob(x.raw); const pm = mimeParse(raw); const seen = (S.mailSeen ||= {});
+        for (const a of pm.files) { const key = eKey([pm.id || pm.from + pm.date + pm.subject, a.name, a.size].join('|')); if (seen[key]) continue; seen[key] = today(); a._mail = { from: pm.from.replace(/\s*<[^>]+>/, '').replace(/"/g,'') || pm.from, subject: pm.subject }; files.push(a); } }
+      S.mailState = { box: m.box, uidvalidity: j.uidvalidity, lastUid: j.lastUid, at: Date.now() }; save(); more = j.more; rounds++;
+    } while (more && rounds < 4);
+    MAILLAST = { ok:true, text: files.length ? `${files.length} neue Anhänge` : 'keine neuen Anhänge' };
+    if (big) toast(`${big} Mail(s) mit sehr großen Anhängen übersprungen. Bitte von Hand hochladen.`);
+  } catch(e) { MAILLAST = { ok:false, text: e.name === 'AbortError' ? 'keine Antwort' : (e.code || 'Fehler') }; const msg = e.name === 'AbortError' ? 'Der Postfach-Worker antwortet nicht.' : e instanceof TypeError ? 'Der Postfach-Worker ist nicht erreichbar. Stimmt die Adresse, und ist diese Seite dort freigegeben?' : (MAIL_ERR[e.code] || 'Abruf fehlgeschlagen: ' + e.message); if (!auto || e.code === 'login_failed') toast(msg); }
+  finally { MAILBUSY = false; }
+  if (!MAILTIMER && MAILPASS) MAILTIMER = setInterval(() => { if (!dlg.open && !document.hidden) mailCheck(true); }, 15 * 60e3);
+  if (files.length) { if (auto && dlg.open) { toastAct(`${files.length} neue Anhänge im Postfach.`, 'Übernehmen', () => handleUploads(files)); } else await handleUploads(files); }
+  else if (location.hash === '#eingang') render();
+  if (!auto && !files.length && MAILLAST?.ok) toast(mails ? `${mails} Mail(s) gelesen, keine neuen Anhänge.` : 'Keine neuen Mails mit Anhang.');
+}
 function vEingang(){
   const E = EIN(), offen = E.filter(e=>e.status==='offen'), done = E.filter(e=>e.status!=='offen').sort((a,b)=>(b.ts||0)-(a.ts||0)).slice(0,40);
   return header('Alles an einer Stelle', 'Hochladen', '')
-   + `<div class="card"><p style="margin:0">Fotografiere Belege oder lade Dateien hoch, auch mehrere auf einmal. Die App erkennt selbst, ob es <b>deine eigene Rechnung</b> ist (deine Steuernummer oder USt-IdNr. steht drauf) oder ein <b>Beleg</b> von jemand anderem. Ist sie sich nicht sicher, fragt sie hier nach.</p>
+   + `<div class="card"><p style="margin:0">Fotografiere Belege oder lade Dateien hoch, auch mehrere auf einmal. Auch E-Mails gehen: Zieh sie aus Apple Mail oder Outlook auf „Dateien hochladen“ (als .eml), dann holt die App die Anhänge heraus. Die App erkennt selbst, ob es <b>deine eigene Rechnung</b> ist (deine Steuernummer oder USt-IdNr. steht drauf) oder ein <b>Beleg</b> von jemand anderem. Ist sie sich nicht sicher, fragt sie hier nach.</p>
       <div class="actions"><button class="btn" data-act="cam">${ico(CAM)}Beleg scannen</button><button class="btn sec" data-act="up">${ico('M12 16V4M7 9l5-5 5 5M4 20h16')}Dateien hochladen</button><button class="btn ghost" data-act="sammel" aria-pressed="${!!ST().sammel}">${ST().sammel ? '✓ Sammelmodus an' : 'Sammelmodus aus'}</button></div>
-      <p class="note" style="margin:0">Sammelmodus: Belege erst nur speichern und später alle auf einmal auslesen lassen.</p></div>`
+      <p class="note" style="margin:0">Sammelmodus: Belege erst nur speichern und später alle auf einmal auslesen lassen.</p></div>` + mailCard()
    + waitBox()
    + (offen.length ? `<div class="card"><h2>Zu klären · ${offen.length}</h2><div class="list">${offen.map(einRow).join('')}</div></div>` : '')
    + `<div class="card"><div class="head"><h2>Zuletzt hochgeladen</h2>${done.length?'<button class="btn ghost sm" data-act="einclear">Liste leeren</button>':''}</div><div class="list">${done.map(einRow).join('') || '<p class="empty">Noch nichts hochgeladen.</p>'}</div>
@@ -2066,6 +2104,8 @@ document.addEventListener('click', async e => {
       L.forEach(b => { b.wartet = true; delete b.kiMsg; }); UI.sel = null; save(); render(); const hint = skip ? ` ${skip} ohne Bild übersprungen.` : '';
       if (window.claude) return batchGo(true);
       return toast(`${L.length} Beleg${L.length===1?'':'e'} warten aufs Auslesen. Tippe oben „Mit Claude auslesen“.${hint}`); }
+    case 'mailcheck': return mailCheck(false);
+    case 'mailreset': S.mailState = null; save(); return mailCheck(false);
     case 'einclear': for (const e of EIN().filter(x=>x.status!=='offen')) einDel(e); save(); return render();
     case 'seloff': UI.sel = null; return selRefresh();
     case 'selall': { const L = selList(); if (L.every(b=>UI.sel.has(b.id))) UI.sel.clear(); else L.forEach(b=>UI.sel.add(b.id)); return selRefresh(); }
@@ -2187,11 +2227,46 @@ async function classifyFile(f){
   if (fn.length >= 4 && tf.includes(fn) && /rechnung/i.test(t)) return { kind:'unklar', why:'dein Firmenname steht drauf, aber nicht deine Steuernummer' };
   return { kind:'beleg', why:'fremder Absender' };
 }
+/* E-Mails (.eml): Anhänge (PDF, Bilder) herausholen. Alles läuft auf dem Gerät. */
+const isEml = f => /\.eml$/i.test(f.name||'') || f.type === 'message/rfc822';
+function mimeWords(v){ return String(v||'').replace(/=\?([^?]+)\?([BbQq])\?([^?]*)\?=\s*(?==\?)/g, '=?$1?$2?$3?=').replace(/=\?([^?]+)\?([BbQq])\?([^?]*)\?=/g, (m, cs, enc, txt) => { try {
+    const bytes = /b/i.test(enc) ? Uint8Array.from(atob(txt), c=>c.charCodeAt(0)) : Uint8Array.from(txt.replace(/_/g,' ').replace(/=([0-9A-F]{2})/gi, (x,h)=>String.fromCharCode(parseInt(h,16))), c=>c.charCodeAt(0));
+    return new TextDecoder(/8859|latin/i.test(cs) ? 'iso-8859-1' : /1252/.test(cs) ? 'windows-1252' : 'utf-8').decode(bytes); } catch(_){ return txt; } }); }
+function mimeHeaders(txt){ const H = {}; txt.replace(/\r?\n[ \t]+/g, ' ').split(/\r?\n/).forEach(l => { const i = l.indexOf(':'); if (i > 0) { const k = l.slice(0,i).trim().toLowerCase(); if (!(k in H)) H[k] = l.slice(i+1).trim(); } }); return H; }
+function mimeParam(h, name){ const v = String(h||'');
+  const ext = [...v.matchAll(new RegExp(name + '\\*(\\d+)?\\*?=\\s*"?([^";]*)"?', 'gi'))]; if (ext.length) { let t = ext.map(m=>m[2]).join(''); const m = t.match(/^([^']*)'[^']*'(.*)$/); if (m) { try { return decodeURIComponent(m[2].replace(/%(?![0-9A-F]{2})/gi,'%25')); } catch(_){ return m[2]; } } return t; }
+  const m = v.match(new RegExp('(?:^|;)\\s*' + name + '\\s*=\\s*(?:"([^"]*)"|([^;\\s]*))', 'i')); return m ? mimeWords(m[1] ?? m[2]) : ''; }
+function mimeParse(raw){ // raw: binary string (1 Zeichen = 1 Byte)
+  const out = { from:'', subject:'', date:'', id:'', files:[] };
+  const walk = (part, depth) => { if (depth > 6) return; const sp = part.search(/\r?\n\r?\n/); const head = sp < 0 ? part : part.slice(0, sp), body = sp < 0 ? '' : part.slice(sp).replace(/^\r?\n\r?\n/, '');
+    const H = mimeHeaders(head), ct = (H['content-type']||'text/plain').toLowerCase(), cd = H['content-disposition']||'';
+    if (depth === 0) { out.from = mimeWords(H.from||''); out.subject = mimeWords(H.subject||''); out.date = H.date||''; out.id = H['message-id']||''; }
+    if (ct.startsWith('multipart/')) { const bd = mimeParam(H['content-type'], 'boundary'); if (!bd) return; body.split(new RegExp('\\r?\\n?--' + bd.replace(/[.*+?^${}()|[\]\\]/g,'\\$&') + '(?:--)?[ \\t]*\\r?\\n?')).slice(1).forEach(p => p.trim() && walk(p, depth+1)); return; }
+    if (ct.startsWith('message/rfc822')) return walk(body, depth+1);
+    const fn = mimeParam(cd, 'filename') || mimeParam(H['content-type'], 'name'); const mt = ct.split(';')[0].trim();
+    const want = mt === 'application/pdf' || mt.startsWith('image/') || /\.(pdf|jpe?g|png|heic|webp)$/i.test(fn) || (mt === 'application/octet-stream' && /\.pdf$/i.test(fn));
+    if (!want || (mt.startsWith('image/') && !fn && !/attachment/i.test(cd))) return; // eingebettete Logos ohne Namen überspringen
+    const te = (H['content-transfer-encoding']||'').toLowerCase(); let bin = body;
+    if (te === 'base64') { try { bin = atob(body.replace(/[^A-Za-z0-9+/=]/g,'')); } catch(_){ return; } }
+    else if (te === 'quoted-printable') bin = body.replace(/=\r?\n/g,'').replace(/=([0-9A-F]{2})/gi, (x,h)=>String.fromCharCode(parseInt(h,16)));
+    const u8 = Uint8Array.from(bin, c => c.charCodeAt(0) & 255); if (u8.length < 800 && mt.startsWith('image/')) return; // Zählpixel, Icons
+    const type = /\.pdf$/i.test(fn) || mt === 'application/pdf' ? 'application/pdf' : (mt.startsWith('image/') ? mt : 'application/octet-stream');
+    out.files.push(new File([u8], fn || ('Anhang.' + (type === 'application/pdf' ? 'pdf' : 'jpg')), { type })); };
+  walk(raw, 0); return out; }
+async function emlToFiles(f){ const buf = new Uint8Array(await f.arrayBuffer()); let raw = ''; for (let i = 0; i < buf.length; i += 32768) raw += String.fromCharCode.apply(null, buf.subarray(i, i+32768)); return mimeParse(raw); }
+async function expandMails(fs){ const out = []; let mails = 0, empty = 0, dup = 0; const seen = (S.mailSeen ||= {});
+  for (const f of fs) { if (!isEml(f)) { out.push(f); continue; } mails++; let m; try { m = await emlToFiles(f); } catch(_){ empty++; continue; }
+    if (!m.files.length) { empty++; continue; }
+    for (const a of m.files) { const key = eKey([m.id || m.from + m.date + m.subject, a.name, a.size].join('|')); if (seen[key]) { dup++; continue; } seen[key] = today();
+      a._mail = { from: m.from.replace(/\s*<[^>]+>/, '').replace(/"/g,'') || m.from, subject: m.subject }; out.push(a); } }
+  if (mails) toast(`${mails} E-Mail${mails===1?'':'s'}: ${out.filter(x=>x._mail).length} Anhang/Anhänge übernommen${empty ? `, ${empty} ohne passenden Anhang` : ''}${dup ? `, ${dup} schon früher übernommen` : ''}.`);
+  return out; }
 async function handleUploads(fs){
+  if (fs.some(isEml)) { fs = await expandMails(fs); save(); }
   if (!fs.length) return;
   if (fs.length > 1 || fs.some(f => /pdf/i.test(f.type) || /\.pdf$/i.test(f.name))) openDlg(`<header><h2>Dateien werden sortiert</h2></header><p><span class="spin"></span> Eigene Rechnung oder fremder Beleg? Die App prüft das auf dem Gerät anhand deiner Steuernummer und USt-IdNr.</p>`);
   const cls = []; for (const f of fs) { const c = UI.pendingStd ? { kind:'beleg', why:'Standardbeleg' } : await classifyFile(f); let e = null;
-    if (!UI.pendingStd) { e = einAdd({ name:f.name||'Datei', mime:f.type, pdf:isPdf(f), typ:c.kind, why:c.why, status: c.kind==='beleg' ? 'erledigt' : 'offen' });
+    if (!UI.pendingStd) { e = einAdd({ name:f.name||'Datei', mime:f.type, pdf:isPdf(f), typ:c.kind, why:c.why, mail: f._mail || null, status: c.kind==='beleg' ? 'erledigt' : 'offen' });
       try { await putImg('in_'+e.id, await fileToUrl(f)); e.hasFile = true; } catch(_){} }
     cls.push({ f, c, e }); }
   save(); if (!UI.pendingStd && location.hash !== '#eingang') location.hash = '#eingang';

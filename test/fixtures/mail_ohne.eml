@@ -1,0 +1,14 @@
+From: Freund <a@b.example>
+To: buero@example.de
+Subject: Hallo
+Date: Mon, 21 Dec 2026 10:00:00 +0100
+Message-ID: <omxmvjuf3pk@test>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="BOUNDARY_ki1cybx3tz"
+
+--BOUNDARY_ki1cybx3tz
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: quoted-printable
+
+Anbei die Rechnung. Gr=C3=BC=C3=9Fe
+--BOUNDARY_ki1cybx3tz--
