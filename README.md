@@ -21,7 +21,7 @@ Alle Daten bleiben lokal im Browser (IndexedDB). Läuft als Claude-Artefakt; Cla
 - Vorlage aus 2–6 alten Rechnungen lernen und neue Rechnungen im eigenen Design schreiben
 - Mandanten, Testunternehmen, Rechnungsnummern-Schemata, Leistungskatalog, Rabatte und Gruppen
 - Kontenrahmen SKR03 oder SKR04 mit eigener Kategorien- und Kontenliste, Umstellung SKR03 → SKR04 per Knopf
-- Jahresübersicht für die Steuerberatung: Excel-Datei (Belege, Rechnungen, Quartalssummen, Kosten je Konto) und DATEV-Buchungsstapel (EXTF 700, Formatversion 13)
+- Jahresübersicht für die Steuerberatung: Excel-Datei (Belege, Rechnungen, Quartalssummen, Kosten je Konto) , DATEV-Buchungsstapel (EXTF 700, Formatversion 13) und Belegbilder als ZIP mit passenden Dateinamen
 - Sicherung und verschlüsselter Umzug auf ein neues Gerät
 
 ## Datenschutz

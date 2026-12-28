@@ -38,5 +38,7 @@ const OUT = process.argv[2] || '/tmp';
   await R("S.datev = {berater:'12345', mandant:'678', geld:'1800'}; render(); 0"); await p.waitForTimeout(200);
   console.log('DATEV frei:', !(await p.locator('[data-act=jdatev]').isDisabled()));
   await p.screenshot({path: OUT + '/export.png'});
-  for (const a of ['jxlsx','jdatev']) { const [d] = await Promise.all([p.waitForEvent('download'), p.click(`[data-act=${a}]`)]); const f = OUT + '/' + d.suggestedFilename(); await d.saveAs(f); console.log('Datei:', f); }
+  await R(`(async()=>{ const c=document.createElement('canvas'); c.width=200; c.height=300; const g=c.getContext('2d'); g.fillStyle='#fff'; g.fillRect(0,0,200,300); g.fillStyle='#000'; g.fillText('Testbeleg',20,40);
+    await putImg('b1', c.toDataURL('image/jpeg',0.8)); await putImg('orig_b3', 'data:application/pdf;base64,' + btoa('%PDF-1.4 test')); await putImg('pdf_r1', 'data:application/pdf;base64,' + btoa('%PDF-1.4 re')); return 1; })()`);
+  for (const a of ['jxlsx','jdatev','jzip']) { const [d] = await Promise.all([p.waitForEvent('download'), p.click(`[data-act=${a}]`)]); const f = OUT + '/' + d.suggestedFilename(); await d.saveAs(f); console.log('Datei:', f); }
   console.log(err ? 'FEHLER' : 'ALLES OK'); await b.close(); })();

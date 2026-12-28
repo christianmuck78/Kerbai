@@ -178,7 +178,7 @@ const katKonto = k => (KATS().find(x=>x[0]===k)||[])[1] || '';
 const DV = () => (S.datev ||= {});
 const DVDEF = () => P().skr === 'SKR04' ? { e19:'4400', e7:'4300' } : { e19:'8400', e7:'8300' };
 const dv = k => { const v = DV()[k]; return (v != null && v !== '') ? v : (DVDEF()[k] || (k==='wj' ? '01.01.' : k==='sklen' ? '4' : '')); };
-const KVER = '2026-12-28.12';
+const KVER = '2026-12-28.13';
 let NEWVER = '';
 async function verCheck(){ if (window.claude || !/^https?:$/.test(location.protocol)) return; try { const t = await (await fetch(location.pathname + '?v=' + Date.now(), { cache:'no-store' })).text(); const m = t.match(/const KVER = '([^']+)'/);
     if (m && m[1] !== KVER && m[1] !== NEWVER) { NEWVER = m[1]; render(); toastAct('Es gibt eine neue Version der App.', 'Jetzt laden', () => location.reload()); } } catch(_){} }
@@ -2440,8 +2440,8 @@ function jahrCard(){
      <div class="actions"><button class="btn sec sm" data-jy="-1" aria-label="Jahr zurück">‹</button><b style="min-width:52px;text-align:center">${y}</b><button class="btn sec sm" data-jy="1" aria-label="Jahr vor">›</button></div></div>
      <div class="kv"><span>Betriebliche Belege</span><span>${D.bel.length} · netto ${eur(sB)}</span><span>Rechnungen (${P().versteuerung==='soll'?'nach Rechnungsdatum':'nach Zahlungseingang'})</span><span>${D.re.length} · netto ${eur(sR)}</span><span>Kontenrahmen</span><span>${P().skr==='SKR04'?'SKR04':'SKR03'}</span></div>
      ${C.P.length||C.W.length?`<ul class="note" style="margin:8px 0 0;padding-left:18px">${C.P.map(t=>`<li><b>${esc(t)}</b></li>`).join('')}${C.W.map(t=>`<li>${esc(t)}</li>`).join('')}</ul>`:''}
-     <div class="actions"><button class="btn" data-act="jxlsx"${Cx.P.length?' disabled':''}>Excel-Übersicht ${y}</button><button class="btn sec" data-act="jdatev"${C.P.length?' disabled':''}>DATEV-Buchungsstapel ${y}</button></div>
-     <p class="note">Der DATEV-Buchungsstapel lässt sich in DATEV Kanzlei-Rechnungswesen importieren. Fett markierte Punkte müssen vorher erledigt sein. Die Belegbilder gibt es als Druck-PDF weiter unten.</p></div>`;
+     <div class="actions"><button class="btn" data-act="jxlsx"${Cx.P.length?' disabled':''}>Excel-Übersicht ${y}</button><button class="btn sec" data-act="jdatev"${C.P.length?' disabled':''}>DATEV-Buchungsstapel ${y}</button><button class="btn sec" data-act="jzip"${D.bel.length||D.re.length?'':' disabled'}>Belegbilder ${y} (ZIP)</button></div>
+     <p class="note">Der DATEV-Buchungsstapel lässt sich in DATEV Kanzlei-Rechnungswesen importieren. Fett markierte Punkte müssen vorher erledigt sein. In der ZIP-Datei beginnen die Dateinamen mit der laufenden Nummer aus Excel und DATEV (B-${y}-001 …), Rechnungen tragen ihre Rechnungsnummer.</p></div>`;
 }
 /* Excel-Datei (xlsx) ohne Fremdbibliothek: ZIP ohne Kompression */
 const CRCT = (() => { const t = new Uint32Array(256); for (let n=0;n<256;n++){ let c=n; for (let k=0;k<8;k++) c = c&1 ? 0xEDB88320^(c>>>1) : c>>>1; t[n]=c>>>0; } return t; })();
@@ -2504,6 +2504,25 @@ async function exportYearXlsx(){
   const D = yearData(jYear()); if (yearCheck(D,false).P.length) return toast('Bitte zuerst die markierten Punkte erledigen.');
   const u8 = xlsxBuild(yearSheets(D));
   await saveFile(`Jahresuebersicht_${D.y}.xlsx`, u8, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+}
+const fsafe = t => String(t||'').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').replace(/ß/g,'ss').replace(/[^\w,.-]+/g,'-').replace(/-+/g,'-').replace(/^-|-$/g,'').slice(0,40);
+async function exportYearZip(){
+  const D = yearData(jYear()); if (!D.bel.length && !D.re.length) return toast('Für dieses Jahr gibt es keine Belege oder Rechnungen.');
+  toast('Die ZIP-Datei wird erstellt …'); const files = [], fehlt = [];
+  const u8 = async url => new Uint8Array(await (await dataUrlToBlob(url)).arrayBuffer());
+  for (const b of D.bel) { const nm = `Belege/${D.lfd.get(b)}_${b.datum}_${fsafe(b.haendler||b.kategorie||'Beleg')}_${bGross(b).toFixed(2).replace('.',',')}`;
+    try { const orig = ORIG[b.id] || await getImg('orig_'+b.id);
+      if (orig && /^data:application\/pdf/.test(orig)) { files.push([nm + '.pdf', await u8(orig)]); continue; }
+      const img = await getImg(b.id); if (!img) { fehlt.push(D.lfd.get(b)); continue; }
+      const im = await loadImage(img); const pdf = jpegPdf(img, im.naturalWidth, im.naturalHeight);
+      files.push([nm + '.pdf', pdf instanceof Uint8Array ? pdf : new Uint8Array(await new Blob([pdf]).arrayBuffer())]);
+    } catch(e){ fehlt.push(D.lfd.get(b)); } }
+  for (const r of D.re) { const pdf = await getImg('pdf_'+r.id); const nm = `Rechnungen/${fsafe(r.nummer||'ohne-Nummer')}_${rDate(r)||r.datum||''}_${fsafe(r.kunde||'')}.pdf`;
+    if (pdf) { try { files.push([nm, await u8(pdf)]); } catch(_){ fehlt.push(r.nummer||'Rechnung'); } } else fehlt.push(r.nummer||'Rechnung ohne Nummer'); }
+  const info = `Belegbilder ${D.y}${P().firma?' – '+P().firma:''}\r\n\r\nDie Dateinamen beginnen mit der laufenden Nummer (B-${D.y}-001 …). Sie steht in der Excel-Übersicht (Spalte Lfd. Nr.) und im DATEV-Buchungsstapel (Belegfeld 1).\r\nRechnungen sind nach Rechnungsnummer benannt, wie in Excel und DATEV.\r\n` + (fehlt.length ? `\r\nOhne Datei: ${fehlt.join(', ')}\r\n` : '');
+  files.unshift(['LIESMICH.txt', new TextEncoder().encode(info)]);
+  await saveFile(`Belege_${D.y}.zip`, zipStore(files), 'application/zip');
+  if (fehlt.length) toast(`${fehlt.length} Eintrag${fehlt.length===1?'':'e'} ohne Datei, siehe LIESMICH.txt in der ZIP.`);
 }
 /* DATEV-Buchungsstapel (EXTF, Formatversion 13) */
 const DATEV_COLS = ["Umsatz (ohne Soll/Haben-Kz)","Soll/Haben-Kennzeichen","WKZ Umsatz","Kurs","Basis-Umsatz","WKZ Basis-Umsatz","Konto","Gegenkonto (ohne BU-Schlüssel)","BU-Schlüssel","Belegdatum","Belegfeld 1","Belegfeld 2","Skonto","Buchungstext","Postensperre","Diverse Adressnummer","Geschäftspartnerbank","Sachverhalt","Zinssperre","Beleglink"]
@@ -2788,6 +2807,7 @@ document.addEventListener('click', async e => {
     case 'csvb': return exportCsv('b');
     case 'jxlsx': return exportYearXlsx();
     case 'jdatev': return exportYearDatev();
+    case 'jzip': return exportYearZip();
     case 'mig04': return openMig();
     case 'mig04go': return migGo();
     case 'ktsave': { if (ktSave(ktRead())) { render(); toast('Kontenliste gespeichert.'); } return; }
