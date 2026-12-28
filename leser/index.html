@@ -592,7 +592,7 @@ function vUebersicht(){
 }
 function taskRow(t,i){ return `<div class="item" style="cursor:default"><span class="chip ${t.c}">${t.k}</span><span class="t"><b>${esc(t.t)}</b><small>${esc(t.s)}</small></span>
   ${t.confirm ? `<button class="btn sm" data-bz="${t.id}" data-v="1">Betrieblich</button><button class="btn sec sm" data-bz="${t.id}" data-v="0">Privat</button>` : t.std ? `<button class="btn sm" data-sbup="${t.std.tid}|${t.std.key}">Beleg hochladen</button><button class="btn sec sm" data-sbno="${t.std.tid}|${t.std.key}">Ohne Beleg</button><button class="btn ghost sm" data-sbskip="${t.std.tid}|${t.std.key}">Überspringen</button>` : `<button class="btn sec sm" data-task="${i}">Öffnen</button>`}${t.dismiss?`<button class="btn ghost sm" data-dismiss="${t.dismiss}">Ist ok</button>`:''}</div>`; }
-function reRow(r){ return `<button type="button" class="item" data-re="${r.id}"><span class="t"><b>${esc(r.nummer)} · ${esc(r.kunde)}</b><small>Rechnung vom ${dDE(r.datum)}</small></span>${r.quelle==='pdf'?(r.zugferdAm?'<span class="chip c-g">✓ E-Rechnung</span>':'<span class="chip c-y">● E-Rechnung offen</span>'):''}${reChip(r)}<span class="amt">${eur(rGross(r))}</span></button>`; }
+function reRow(r){ const sl = UI.rsel && UI.rsel.has(r.id); return `<button type="button" class="item${sl?' selb':''}" data-re="${r.id}"${UI.rsel?` aria-pressed="${sl}"`:''}>${UI.rsel?`<span class="ck" aria-hidden="true">${sl?'✓':''}</span>`:''}<span class="t"><b>${esc(r.nummer)} · ${esc(r.kunde)}</b><small>Rechnung vom ${dDE(r.datum)}</small></span>${r.quelle==='pdf'?(r.zugferdAm?'<span class="chip c-g">✓ E-Rechnung</span>':'<span class="chip c-y">● E-Rechnung offen</span>'):''}${reChip(r)}<span class="amt">${eur(rGross(r))}</span></button>`; }
 function beRow(b){ const sl = UI.sel && UI.sel.has(b.id); return `<button type="button" class="item${sl?' selb':''}" data-be="${b.id}"${UI.sel?` aria-pressed="${sl}"`:''}>${UI.sel?`<span class="ck" aria-hidden="true">${sl?'✓':''}</span>`:''}${b.quelle==='standard'?'<span class="thumb" aria-hidden="true"></span>':`<img class="thumb" data-img="${b.id}" alt="">`}<span class="t"><b>${esc(b.haendler||'Ohne Namen')}</b><small>${dDE(b.datum)} · ${esc(b.kategorie||'ohne Kategorie')}${b.std?` · Standard: ${esc(SB().find(t=>t.id===b.std)?.name||'')}`:''}${b.quelle==='standard'?' · ohne Beleg':''}</small></span>${chipFor(b)}<span class="amt">${eur(bGross(b))}</span></button>`; }
 
 function vVorrat(){
@@ -695,12 +695,17 @@ function vBelege(){
       <div class="list" id="bList">${list.map(beRow).join('') || '<p class="empty">Noch keine Belege. Fotografiere einen Beleg oder lade eine Datei hoch.</p>'}</div></div>
       <p class="note">Hinweis: Den Belegeingang per E-Mail-Postfach und aus Dropbox gibt es in diesem Prototyp noch nicht.</p>`;
 }
+function reList(){ const fl = UI.reFilter; return S.rechnungen.filter(r => fl==='alle' || (fl==='offen' ? !r.bezahltAm : !!r.bezahltAm)); }
+function rselBar(list){ if (!S.rechnungen.length) return ''; if (!UI.rsel) return `<div style="display:flex;justify-content:flex-end"><button type="button" class="btn ghost sm" data-act="rselon">Mehrere auswählen</button></div>`;
+  const n = UI.rsel.size, all = list.length && list.every(r=>UI.rsel.has(r.id));
+  return `<div class="selbar"><b style="flex:1 1 100%">${n} ausgewählt</b><button type="button" class="btn ghost sm" data-act="rselall">${all?'Keine':'Alle'}</button><button type="button" class="btn sm" data-act="rseldel" ${n?'':'disabled'} style="${n?'background:var(--red,#b3261e);border-color:var(--red,#b3261e)':''}">Löschen</button><button type="button" class="btn sec sm" data-act="rseloff">Fertig</button></div>`; }
+async function delRechnung(id){ S.rechnungen = S.rechnungen.filter(x=>x.id!==id); await delImg('pdf_'+id); for (const e of (S.eingang||[])) if (e.typ==='rechnung' && e.ref===id) e.ref = ''; }
 function vRechnungen(){
   const fl = UI.reFilter; const list = S.rechnungen.filter(r => fl==='alle' || (fl==='offen' ? !r.bezahltAm : !!r.bezahltAm)).sort((a,b)=>(b.datum||'').localeCompare(a.datum||''));
   const segs = [['offen','Offen'],['bezahlt','Bezahlt'],['alle','Alle']].map(([k,l])=>`<button type="button" data-ref="${k}" aria-pressed="${fl===k}">${l}</button>`).join('');
   return header('Ausgangsrechnungen', 'Rechnungen', `${VL()?'<button class="btn" data-act="newinv">+ Rechnung schreiben</button>':''}<a class="btn ${VL()?'sec':''}" href="#eingang">Rechnungs-PDF hochladen</a><button class="btn sec" data-act="vl">${VL()?'Vorlage':'Vorlage aus meinen Rechnungen'}</button><button class="btn ghost sm" data-act="newre">Ohne PDF erfassen</button>`)
    + `<div class="card"><div class="seg" role="group" aria-label="Filter">${segs}</div>
-     <div class="list">${list.map(reRow).join('') || '<p class="empty">Keine Rechnungen in dieser Ansicht.</p>'}</div>
+     ${rselBar(list)}<div class="list">${list.map(reRow).join('') || '<p class="empty">Keine Rechnungen in dieser Ansicht.</p>'}</div>
      <p class="note">Lade deine fertige Rechnung als PDF hoch, zum Beispiel aus InDesign. Die App prüft sie gegen deinen Kundenstamm und die Pflichtangaben und erzeugt daraus eine ZUGFeRD-Rechnung, für Behörden zusätzlich eine XRechnung. „Bezahlt am“ setzt du von Hand. Der Kontoauszug-Abgleich folgt später.</p></div>`;
 }
 function vstWhy(b){
@@ -2025,6 +2030,7 @@ async function restoreFrom(j, pw){
 function render(){
   if (LESER) { document.body.classList.add('leser'); $('#view').innerHTML = vLeser(); return; }
   const route = (location.hash.slice(1) || 'uebersicht'); const r = NAV.some(n=>n[0]===route) ? route : 'uebersicht';
+  if (r !== 'rechnungen') UI.rsel = null; if (r !== 'belege') UI.sel = null;
   const nT = tasks().length;
   $('#sideLinks').innerHTML = NAV.map(([k,l,d])=>`<a href="#${k}"${k===r?' aria-current="page"':''}>${ico(d)}<span>${tr(l)}</span>${k==='vorrat'&&nT?`<span class="badge">${nT}</span>`:''}</a>`).join('');
   const nv = k => NAV.find(n=>n[0]===k); const tb = [nv('uebersicht'),nv('belege'),null,nv('vorrat'),nv('ust')];
@@ -2055,7 +2061,7 @@ document.addEventListener('click', async e => {
   if (ds.sbup) { const [tid,key] = ds.sbup.split('|'); UI.pendingStd = { tid, key }; closeDlg(); return $('#fUp').click(); }
   if (ds.sbno) { const [tid,key] = ds.sbno.split('|'); const b = sbNoReceipt(tid, key); render(); closeDlg(); return toast(`${b.haendler} ohne Beleg gebucht${b.vorsteuer?'':', ohne Vorsteuer'}.`); }
   if (ds.sbskip) { const [tid,key] = ds.sbskip.split('|'); const t = SB().find(x=>x.id===tid); (t.skip ||= {})[key] = true; save(); closeDlg(); render(); return toast('Übersprungen.'); }
-  if (ds.re) return openReAny(ds.re);
+  if (ds.re) { if (UI.rsel && t.closest('#view .list') && !t.closest('dialog')) { UI.rsel.has(ds.re) ? UI.rsel.delete(ds.re) : UI.rsel.add(ds.re); return render(); } return openReAny(ds.re); }
   if (ds.ku) return openKunde(ds.ku);
   if (ds.eacc) { const r = readEdit(eCur()); const a = (r.akzeptiert ||= {}); if (a[ds.eacc]) delete a[ds.eacc]; else a[ds.eacc] = today(); const sy = dlg.scrollTop; if (r.id) { const i = S.rechnungen.findIndex(x=>x.id===r.id); if (i >= 0) S.rechnungen[i].akzeptiert = { ...a }; save(); } openPruefung(r); dlg.scrollTop = sy; return; }
   if (ds.einview) return einView(ds.einview);
@@ -2151,7 +2157,13 @@ document.addEventListener('click', async e => {
       Object.assign(r, { nummer:$('#r_no').value.trim(), kunde:$('#r_k').value.trim(), datum:$('#r_d').value, faellig:$('#r_f').value, netto19:r2(num($('#r_19').value)), netto7:r2(num($('#r_7').value)), netto0:r2(num($('#r_0').value)), bezahltAm:$('#r_b').value, weg:$('#r_w').value });
       if (ds.act==='paidtoday') r.bezahltAm = today();
       if (!ds.id) S.rechnungen.push(r); save(); closeDlg(); render(); return toast('Rechnung gespeichert.'); }
-    case 'delr': S.rechnungen = S.rechnungen.filter(x=>x.id!==ds.id); await delImg('pdf_'+ds.id); save(); closeDlg(); return render();
+    case 'delr': { const x = S.rechnungen.find(y=>y.id===ds.id); openDlg(`<header><h2>Rechnung ${esc(x?.nummer||'')} löschen?</h2></header><p>Die Rechnung und ihr gespeichertes PDF werden aus diesem Browser entfernt. Das lässt sich nicht rückgängig machen.</p><div class="actions"><button class="btn" data-act="delr2" data-id="${ds.id}" style="background:var(--red,#b3261e);border-color:var(--red,#b3261e)">Löschen</button><button class="btn sec" data-close>Abbrechen</button></div>`); return; }
+    case 'delr2': await delRechnung(ds.id); save(); closeDlg(); render(); return toast('Rechnung gelöscht.');
+    case 'rselon': UI.rsel = new Set(); return render();
+    case 'rseloff': UI.rsel = null; return render();
+    case 'rselall': { const L = reList(); if (L.every(x=>UI.rsel.has(x.id))) UI.rsel.clear(); else L.forEach(x=>UI.rsel.add(x.id)); return render(); }
+    case 'rseldel': { const n = UI.rsel?.size; if (!n) return; const zf = S.rechnungen.filter(x=>UI.rsel.has(x.id) && x.zugferdAm).length; openDlg(`<header><h2>${n} Rechnung${n===1?'':'en'} löschen?</h2></header><p>Die Rechnungen und ihre gespeicherten PDFs werden aus diesem Browser entfernt. Das lässt sich nicht rückgängig machen.</p>${zf?`<div class="warn">${zf} davon ${zf===1?'wurde':'wurden'} schon als E-Rechnung erstellt. Rechnungen musst du 8 Jahre aufbewahren. Lösche sie hier nur, wenn du sie anderswo gesichert hast.</div>`:''}<div class="actions"><button class="btn" data-act="rseldel2" style="background:var(--red,#b3261e);border-color:var(--red,#b3261e)">${n} löschen</button><button class="btn sec" data-close>Abbrechen</button></div>`); return; }
+    case 'rseldel2': { const ids = [...(UI.rsel||[])]; for (const id of ids) await delRechnung(id); UI.rsel = null; save(); closeDlg(); render(); return toast(`${ids.length} Rechnung${ids.length===1?'':'en'} gelöscht.`); }
     case 'sent': { const per = period(ustKind(), UI.ustRef); S.ustva[per.key] = today(); save(); render(); return toast('Als abgegeben markiert.'); }
     case 'unsent': { const per = period(ustKind(), UI.ustRef); delete S.ustva[per.key]; save(); return render(); }
     case 'demo': return demo();
