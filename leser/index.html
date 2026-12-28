@@ -160,7 +160,7 @@ const KAT = [
   ['Bewirtung','4650'],['Arbeitsmittel / Bürobedarf','4930'],['Software und Abos','4964'],['Telefon und Internet','4920'],
   ['Reisekosten','4670'],['Fahrzeugkosten','4500'],['Miete und Raumkosten','4210'],['Fremdleistungen','3100'],
   ['Fortbildung','4945'],['Werbung','4600'],['Porto','4910'],['Versicherungen','4360'],['Geringwertige Wirtschaftsgüter (GWG)','0480'],['Sonstiges','4900']];
-const KVER = '2026-12-28.7';
+const KVER = '2026-12-28.9';
 let NEWVER = '';
 async function verCheck(){ if (window.claude || !/^https?:$/.test(location.protocol)) return; try { const t = await (await fetch(location.pathname + '?v=' + Date.now(), { cache:'no-store' })).text(); const m = t.match(/const KVER = '([^']+)'/);
     if (m && m[1] !== KVER && m[1] !== NEWVER) { NEWVER = m[1]; render(); toastAct('Es gibt eine neue Version der App.', 'Jetzt laden', () => location.reload()); } } catch(_){} }
@@ -859,7 +859,7 @@ function vBelege(){
 function reList(){ const fl = UI.reFilter; return S.rechnungen.filter(r => fl==='alle' || (fl==='offen' ? !r.bezahltAm : !!r.bezahltAm)); }
 function rselBar(list){ if (!S.rechnungen.length) return ''; if (!UI.rsel) return `<div style="display:flex;justify-content:flex-end"><button type="button" class="btn ghost sm" data-act="rselon">Mehrere auswählen</button></div>`;
   const n = UI.rsel.size, all = list.length && list.every(r=>UI.rsel.has(r.id));
-  return `<div class="selbar"><b style="flex:1 1 100%">${n} ausgewählt</b><button type="button" class="btn ghost sm" data-act="rselall">${all?'Keine':'Alle'}</button><button type="button" class="btn sm" data-act="rseldel" ${n?'':'disabled'} style="${n?'background:var(--red,#b3261e);border-color:var(--red,#b3261e)':''}">Löschen</button><button type="button" class="btn sec sm" data-act="rseloff">Fertig</button></div>`; }
+  return `<div class="selbar"><b style="flex:1 1 100%">${n} ausgewählt</b><button type="button" class="btn ghost sm" data-act="rselall">${all?'Keine':'Alle'}</button><button type="button" class="btn sm" data-act="rseldel" ${n?'':'disabled'} style="${n?'background:var(--red,#b3261e);border-color:var(--red,#b3261e)':''}">Löschen</button><button type="button" class="btn sec sm" data-act="rselkunde" ${n?'':'disabled'}>Kunde neu erkennen</button><button type="button" class="btn sec sm" data-act="rseloff">Fertig</button></div>`; }
 async function delRechnung(id){ S.rechnungen = S.rechnungen.filter(x=>x.id!==id); await delImg('pdf_'+id); for (const e of (S.eingang||[])) if (e.typ==='rechnung' && e.ref===id) e.ref = ''; }
 function vRechnungen(){
   const fl = UI.reFilter; const list = S.rechnungen.filter(r => fl==='alle' || (fl==='offen' ? !r.bezahltAm : !!r.bezahltAm)).sort((a,b)=>(b.datum||'').localeCompare(a.datum||''));
@@ -1395,25 +1395,54 @@ function leitwegOk(s){ s = String(s||'').trim(); const m = s.match(/^(\d{2,12})(
 
 /* ---------- PDF lesen (lokal) ---------- */
 function loadScript(src){ return new Promise((res,rej)=>{ const s=document.createElement('script'); s.src=src; s.onload=res; s.onerror=rej; document.head.appendChild(s); }); }
-if (/[?&]selftest\b/.test(location.search)) window.__kt = { pdfText: (...a) => pdfText(...a), invLocal: (...a) => invLocal(...a), bankLocal: (...a) => bankLocal(...a), mergeInv: (...a) => mergeInv(...a), invFits: (...a) => invFits(...a), run: src => eval(src), classifyText: t => classifyText(t) };
+if (/[?&]selftest\b/.test(location.search)) window.__kt = { pdfText: (...a) => pdfText(...a), invLocal: (...a) => invLocal(...a), bankLocal: (...a) => bankLocal(...a), mergeInv: (...a) => mergeInv(...a), invFits: (...a) => invFits(...a), run: src => eval(src), pdfSegs: async u8 => (await pdfText(u8)).segs, classifyText: t => classifyText(t) };
 async function pdfjs(){ if (!window.pdfjsLib) await loadScript('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js'); pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'; return pdfjsLib; }
 async function pdfLib(){ if (!window.PDFLib) await loadScript('https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js'); return PDFLib; }
 async function pdfText(bytes){
-  const lib = await pdfjs(); const pdf = await lib.getDocument({data: bytes.slice()}).promise; const out = [];
+  const lib = await pdfjs(); const pdf = await lib.getDocument({data: bytes.slice()}).promise; const out = [], segs = [];
   for (let p=1; p<=Math.min(pdf.numPages,4); p++) {
-    const tc = await (await pdf.getPage(p)).getTextContent(); const rows = [];
+    const pg = await pdf.getPage(p), vp = pg.getViewport({ scale:1 }), W = vp.width || 595, H = vp.height || 842;
+    const tc = await pg.getTextContent(); const rows = [];
     for (const it of tc.items) { if (!it.str || !it.str.trim()) continue; const fs = Math.hypot(it.transform[0], it.transform[1]) || 10, y = it.transform[5], x = it.transform[4];
       let row = rows.find(r => Math.abs(r.y - y) <= Math.max(2, fs * 0.35)); if (!row) rows.push(row = {y, parts:[]}); row.parts.push({x, w: it.width || 0, fs, s:it.str}); }
     rows.sort((a,b)=>b.y-a.y);
     // Abstand zwischen Textstücken: eng = gleiches Wort (InDesign zerlegt oft in einzelne Buchstaben), mittel = Leerzeichen, weit = neue Spalte
-    out.push(...rows.map(r => { const ps = r.parts.sort((a,b)=>a.x-b.x); let t = '';
-      ps.forEach((q, i) => { if (!i) { t = q.s; return; } const pr = ps[i-1], gap = q.x - (pr.x + pr.w), f = Math.max(pr.fs, q.fs);
-        const sep = !pr.w ? '  ' : gap > f * 1.2 ? '  ' : (gap > f * 0.12 && !/\s$/.test(t) && !/^\s/.test(q.s)) ? ' ' : ''; t += sep + q.s; });
+    out.push(...rows.map(r => { const ps = r.parts.sort((a,b)=>a.x-b.x); let t = '', sg = null;
+      ps.forEach((q, i) => { if (!i) { t = q.s; sg = { t:q.s, x:q.x }; return; } const pr = ps[i-1], gap = q.x - (pr.x + pr.w), f = Math.max(pr.fs, q.fs);
+        const sep = !pr.w ? '  ' : gap > f * 1.2 ? '  ' : (gap > f * 0.12 && !/\s$/.test(t) && !/^\s/.test(q.s)) ? ' ' : ''; t += sep + q.s;
+        if (p === 1) { if (sep === '  ') { segs.push({ t: sg.t.trim(), x: +(sg.x/W).toFixed(4), y: +((H - r.y)/H).toFixed(4) }); sg = { t:q.s, x:q.x }; } else sg.t += sep + q.s; } });
+      if (p === 1 && sg && sg.t.trim()) segs.push({ t: sg.t.trim(), x: +(sg.x/W).toFixed(4), y: +((H - r.y)/H).toFixed(4) });
       return t.replace(/\s{3,}/g,'  ').trim(); }));
     if (p < pdf.numPages) out.push('--- Seitenumbruch ---');
   }
-  return { text: out.join('\n'), pages: pdf.numPages };
+  return { text: out.join('\n'), pages: pdf.numPages, segs };
 }
+/* Anschriftenfeld lernen: Wo steht bei deinen eigenen Rechnungen der Kundenname? Gelernt wird aus geprüften Rechnungen. */
+const ANS = () => ST().anschrift || null;
+function ansLearn(r){ const sg = r.pdfSegs, nm = flat(r.kunde); if (!sg || !sg.length || nm.length < 3) return false;
+  const hit = sg.find(x => flat(x.t) === nm) || sg.find(x => flat(x.t).startsWith(nm) && flat(x.t).length <= nm.length + 6); if (!hit) return false;
+  const a = ST().anschrift || { x:0, y:0, n:0 }, n = Math.min(a.n, 19);
+  ST().anschrift = { x: +((a.x*n + hit.x)/(n+1)).toFixed(4), y: +((a.y*n + hit.y)/(n+1)).toFixed(4), n: a.n + 1 }; return true; }
+function ansRead(sg){ const a = ANS(); if (!a || !sg || !sg.length) return null;
+  const d = x => Math.abs(x.y - a.y) * 1.5 + Math.abs(x.x - a.x);
+  const c = sg.filter(x => Math.abs(x.y - a.y) < 0.03 && Math.abs(x.x - a.x) < 0.06 && /[A-Za-zÄÖÜäöü]{2}/.test(x.t) && !/[·|]/.test(x.t)).sort((p,q) => d(p) - d(q))[0]; if (!c) return null;
+  const col = sg.filter(x => Math.abs(x.x - c.x) < 0.015 && x.y > c.y && x.y - c.y < 0.09).sort((p,q) => p.y - q.y), lines = []; let ly = c.y;
+  for (const x of col) { if (x.y - ly > 0.03) break; lines.push(x.t); ly = x.y; if (/^(?:D-)?\d{5}\s/.test(x.t) || lines.length >= 4) break; }
+  const o = { name: c.t }, ip = lines.findIndex(t => /^(?:D-)?\d{5}\s/.test(t));
+  if (ip >= 0) { const m = lines[ip].match(/^(?:D-)?(\d{5})\s+(.+)$/); o.plz = m[1]; o.ort = m[2].trim(); if (ip >= 1) o.strasse = lines[ip-1]; if (ip >= 2) o.zusatz = lines.slice(0, ip-1).join(', '); }
+  return o; }
+function ansApply(r, sg){ if (sg) r.pdfSegs = sg; const a = ansRead(r.pdfSegs); if (!a || !a.name) return false;
+  const was = r.kunde; r.kunde = a.name; if (a.plz) Object.assign(r, { kPlz:a.plz, kOrt:a.ort, kStrasse:a.strasse || r.kStrasse, kZusatz:a.zusatz || '' });
+  const k = kFind(r.kunde, r.kUstid); if (k) { r.kundeId = k.id; r.behoerde = !!k.behoerde; } return flat(was) !== flat(a.name); }
+// einmalig: Positionen aus schon geprüften Rechnungen nachtragen und daraus lernen
+async function ansBackfill(){ if (LESER) return; let ch = false;
+  for (const r of S.rechnungen.filter(x => x.quelle === 'pdf' && !x.ungeprueft && !x.pdfSegs).slice(0, 30)) { try { const b = await getImg('pdf_'+r.id); if (!b) continue; r.pdfSegs = (await pdfText(unb64(b))).segs; ch = true; } catch(_){} }
+  if (ch || !ANS()) { const learnFrom = S.rechnungen.filter(x => x.quelle === 'pdf' && !x.ungeprueft && x.pdfSegs); if (learnFrom.length) { delete ST().anschrift; learnFrom.forEach(ansLearn); ch = true; } }
+  if (ch) save(); }
+async function reKundeNeu(ids){ let n = 0, skip = 0, no = 0;
+  for (const id of ids) { const r = S.rechnungen.find(x=>x.id===id); if (!r || r.quelle !== 'pdf') { no++; continue; }
+    try { if (!r.pdfSegs) { const b = await getImg('pdf_'+r.id); if (b) r.pdfSegs = (await pdfText(unb64(b))).segs; } if (ansApply(r)) n++; } catch(_){ no++; } }
+  save(); render(); toast(!ANS() ? 'Die App kennt die Lage des Anschriftenfelds noch nicht. Prüfe und speichere zuerst eine Rechnung mit richtigem Kunden.' : n ? `Bei ${n} Rechnung${n===1?'':'en'} den Kunden aus dem Anschriftenfeld übernommen. Alles andere bleibt, wie es war.` : 'Alle Kunden stimmen schon mit dem Anschriftenfeld überein.'); }
 // Bankdaten werden lokal erkannt und vor dem Senden an Claude entfernt.
 const IBAN_RE = /\b[A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]{4}){3,7}(?:[ ]?[A-Z0-9]{1,3})?\b/g;
 function bankLocal(text){
@@ -1424,8 +1453,14 @@ function bankLocal(text){
     .replace(/\b(Konto(?:nummer|nr\.?)?|Kto\.?(?:-Nr\.?)?|BLZ|Bankleitzahl)[:\s]*[\d ]{5,}/gi, '$1 [entfernt]');
   return { iban: ibans[0] || '', bic, red };
 }
+// Rechnungsnummer immer so übernehmen, wie sie im PDF steht: nur eine Nummer, die wörtlich im Text vorkommt
+function nrAsPrinted(text, ...cands){ const T = String(text||''), sq = v => String(v||'').replace(/\s+/g,'');
+  for (const c of cands) { const v = String(c||'').trim(); if (v && T.includes(v)) return v; }
+  for (const c of cands) { const v = sq(c); if (!v) continue; const re = new RegExp(v.split('').map(ch => ch.replace(/[.*+?^${}()|[\]\\\/-]/g, '\\$&')).join('\\s?')); const m = T.match(re); if (m) return m[0].replace(/\s+/g,' ').trim(); }
+  return String(cands.find(Boolean) || '').trim(); }
 async function readInvoiceWithClaude(text){
   const prompt = `Du liest den Text einer deutschen Ausgangsrechnung aus, die ein kleines Unternehmen selbst gestaltet hat (z. B. in InDesign). Der Text wurde aus dem PDF gezogen, Zeilen können verrutscht sein. Bankdaten wurden vorher entfernt.
+Die Rechnungsnummer gib Zeichen für Zeichen genau so zurück, wie sie im Text steht, ohne sie anzupassen oder zu ergänzen.
 Antworte NUR mit JSON in genau dieser Form:
 {"rechnungsnummer":"","datum":"YYYY-MM-DD","leistung_von":"YYYY-MM-DD","leistung_bis":"YYYY-MM-DD","faellig":"YYYY-MM-DD","zahlungsziel_tage":0,
 "absender":{"name":"","strasse":"","plz":"","ort":"","steuernummer":"","ustid":""},
@@ -1562,7 +1597,7 @@ function eChecks(r){
   // Rechnungskopf
   need(!!r.nummer, {ok:'Rechnungsnummer vorhanden', bad:'Rechnungsnummer fehlt.'});
   if (r.nummer && S.rechnungen.some(x => x.id !== r.id && String(x.nummer).trim() === r.nummer)) E.push(`Rechnungsnummer ${r.nummer} ist schon vergeben.`);
-  else if (r.nummer && !nrFits(r.nummer, r.datum, r.kKdnr || (k && k.kdnr))) W.push(`Rechnungsnummer ${r.nummer} folgt nicht deinem Schema (${nrPattern()}, nächste freie wäre ${nextNo(r.datum, r.kKdnr || (k && k.kdnr))}). Das ist erlaubt, solange jede Nummer einmalig ist.`);
+  else if (r.nummer && !nrFits(r.nummer, r.datum, r.kKdnr || (k && k.kdnr))) W.push(`Rechnungsnummer ${r.nummer} wurde so übernommen, wie sie auf der Rechnung steht. Sie folgt nicht deinem aktuellen Schema (${nrPattern()}). Das ist erlaubt, solange jede Nummer einmalig ist.`);
   need(!!r.datum, {ok:'Rechnungsdatum vorhanden', bad:'Rechnungsdatum fehlt.'});
   need(!!r.lvon, {ok:'Leistungsdatum oder -zeitraum angegeben', bad:'Leistungsdatum oder Leistungszeitraum fehlt im PDF (Pflicht nach § 14 UStG).'});
   if (!r.faellig) W.push('Kein Fälligkeitsdatum oder Zahlungsziel erkannt.');
@@ -1609,8 +1644,8 @@ async function invoiceRead(file){
   let j = null, msg = ''; const loc = invLocal(local.red);
   try { j = await readInvoiceWithClaude(local.red); if (j && !invFits(mergeInv(j, loc)) && !invFits(loc)) { const j2 = await readInvoiceWithClaude(local.red + '\n\nHinweis: Ein erster Versuch ergab Positionen, deren Summe nicht zur Nettosumme passt. Bitte jede Zeile der Leistungstabelle genau prüfen.').catch(()=>null); if (j2 && invFits(mergeInv(j2, loc))) j = j2; } }
   catch(e){ const er = aiErr(e); msg = er.code === 'none' ? 'Die App hat die Rechnung auf dem Gerät gelesen, ohne Claude. Bitte die Angaben mit dem Original vergleichen.' : er.text + ' Die App hat die Rechnung deshalb auf dem Gerät gelesen. Bitte die Angaben prüfen. (Fehlercode: ' + er.code + ')'; }
-  j = mergeInv(j, loc);
-  const r = Object.assign({ quelle:'pdf', pdfName:file.name, bezahltAm:'', weg:'' }, fromClaude(j||{}, local));
+  const cNr = j && j.rechnungsnummer; j = mergeInv(j, loc); if (j) j.rechnungsnummer = nrAsPrinted(local.red, cNr, loc && loc.rechnungsnummer);
+  const r = Object.assign({ quelle:'pdf', pdfName:file.name, bezahltAm:'', weg:'' }, fromClaude(j||{}, local)); ansApply(r, t.segs);
   const k = kFind(r.kunde, r.kUstid); if (k) { r.kundeId = k.id; r.behoerde = !!k.behoerde; if (!r.leitweg) r.leitweg = k.leitweg||''; }
   if (r.leitweg) r.behoerde = true; return { r, msg, bytes };
 }
@@ -1627,7 +1662,7 @@ async function handleInvoicePdf(file){
   try { j = await readInvoiceWithClaude(local.red); if (j && !invFits(mergeInv(j, loc)) && !invFits(loc)) { const j2 = await readInvoiceWithClaude(local.red + '\n\nHinweis: Ein erster Versuch ergab Positionen, deren Summe nicht zur Nettosumme passt. Bitte jede Zeile der Leistungstabelle genau prüfen.').catch(()=>null); if (j2 && invFits(mergeInv(j2, loc))) j = j2; } }
   catch(e){ const er = aiErr(e); msg = er.code === 'none' ? 'Die App hat die Rechnung auf dem Gerät gelesen, ohne Claude. Bitte die Angaben mit dem Original unten vergleichen.' : er.text + ' Die App hat die Rechnung deshalb auf dem Gerät gelesen. Bitte die Angaben prüfen. (Fehlercode: ' + er.code + ')'; }
   j = mergeInv(j, loc);
-  const r = Object.assign({ id:'', quelle:'pdf', pdfName:file.name, bezahltAm:'', weg:'' }, fromClaude(j||{}, local));
+  const r = Object.assign({ id:'', quelle:'pdf', pdfName:file.name, bezahltAm:'', weg:'' }, fromClaude(j||{}, local)); ansApply(r, t.segs);
   const k = kFind(r.kunde, r.kUstid); if (k) { r.kundeId = k.id; r.behoerde = !!k.behoerde; if (!r.leitweg) r.leitweg = k.leitweg||''; }
   if (r.leitweg) r.behoerde = true;
   pendingPdf = { bytes, name:file.name };
@@ -1846,6 +1881,7 @@ async function eSave(){
   if (!r.nummer) return toast('Bitte die Rechnungsnummer eintragen.');
   if (isNew) { if (!pendingPdf) return toast('Das PDF fehlt. Bitte neu hochladen.'); r.id = uid(); setTimeout(learnKatalog, 0); await putImg('pdf_'+r.id, b64(pendingPdf.bytes)); pendingPdf = null; S.rechnungen.push(r); }
   else { delete r.ungeprueft; delete r.leseHinweis; const i = S.rechnungen.findIndex(x=>x.id===r.id); if (i>=0) S.rechnungen[i] = r; }
+  ansLearn(r);
   if (isNew) { UI.curInvFile = null; const e = EIN().find(x=>x.id===UI.curEin); if (e) { e.typ = 'rechnung'; e.status = 'erledigt'; e.ref = r.id; } UI.curEin = null; } save(); render(); openPruefung(r); toast(isNew ? 'Rechnung gespeichert.' : 'Gespeichert.');
 }
 
@@ -2407,6 +2443,7 @@ document.addEventListener('click', async e => {
     case 'mailreset': S.mailState = null; save(); return mailCheck(false);
     case 'reload': return location.reload();
     case 'dupcheck': return dupCheck();
+    case 'rselkunde': return reKundeNeu([...(UI.rsel||[])]);
     case 'einneu': return einReclass();
     case 'dupdelall': return openDlg(`<header><h2>Alle Dubletten löschen?</h2><button class="btn ghost" data-close>Abbrechen</button></header><p>${DUP().length} Dokumente werden endgültig gelöscht. Die behaltenen Exemplare bleiben.</p><div class="actions"><button class="btn" data-act="dupdelall2">Endgültig löschen</button></div>`);
     case 'dupdelall2': { const k = DUP().length; await dupDelete(DUP().map(d=>d.id)); closeDlg(); return toast(`${k} Dubletten gelöscht.`); }
@@ -2642,7 +2679,7 @@ $('#fRestore').addEventListener('change', async e => {
 addEventListener('hashchange', () => { closeDlg(); render(); window.scrollTo(0,0); });
 addEventListener('claude:export', e => e.detail.setRows && e.detail.setRows('#view', S.belege.map(b=>({Datum:b.datum,Händler:b.haendler,Kategorie:b.kategorie,Brutto:de2(bGross(b))}))));
 
-load().then(async ()=>{ setTimeout(() => dupBackfill().catch(()=>{}), 1200); setTimeout(verCheck, 5000); setInterval(verCheck, 10 * 60e3); document.addEventListener('visibilitychange', () => { if (!document.hidden) verCheck(); }); await dbxTokLoad(); await dbxBoot(); if (DBXTOK && DBX().folders.length && !window.claude) setTimeout(() => dbxScan(true), 1500); applySettings(); if (!S.profile.zeitraum) Object.assign(S.profile, { status:S.profile.status||'regel', zeitraum:'quartal', versteuerung:'ist', skr:'SKR03' }); render(); });
+load().then(async ()=>{ setTimeout(() => dupBackfill().catch(()=>{}), 1200); setTimeout(() => ansBackfill().catch(()=>{}), 2500); setTimeout(verCheck, 5000); setInterval(verCheck, 10 * 60e3); document.addEventListener('visibilitychange', () => { if (!document.hidden) verCheck(); }); await dbxTokLoad(); await dbxBoot(); if (DBXTOK && DBX().folders.length && !window.claude) setTimeout(() => dbxScan(true), 1500); applySettings(); if (!S.profile.zeitraum) Object.assign(S.profile, { status:S.profile.status||'regel', zeitraum:'quartal', versteuerung:'ist', skr:'SKR03' }); render(); });
 }
 </script>
 </body>
