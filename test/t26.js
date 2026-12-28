@@ -2,7 +2,7 @@ const { chromium } = require('playwright');
 (async () => { const b = await chromium.launch(); const errs=[];
   const A = await (await b.newContext({viewport:{width:400,height:850}, acceptDownloads:true})).newPage(); A.on('pageerror',e=>errs.push('A '+e.message));
   await A.goto('http://localhost:8765/app/index.html#eingang'); await A.waitForTimeout(600);
-  await A.click('[data-act=sammel]'); await A.setInputFiles('#fUp', ['test/fixtures/beleg.jpg','test/fixtures/receipt.jpg']); await A.waitForTimeout(2500);
+  await A.click('[data-act=sammel]'); await A.setInputFiles('#fUp', ['test/fixtures/beleg.jpg','test/fixtures/receipt.jpg']); await A.waitForTimeout(2500); await A.click('[data-act=einall]'); await A.waitForTimeout(2500);
   const [d1] = await Promise.all([A.waitForEvent('download'), A.click('.sig [data-act=paketout]')]); await d1.saveAs('/tmp/paket.json');
   console.log('A link:', await A.getAttribute('#dlgBody a.btn, dialog a.btn','href'));
   const B = await (await b.newContext({viewport:{width:400,height:850}, acceptDownloads:true})).newPage(); B.on('pageerror',e=>errs.push('B '+e.message));

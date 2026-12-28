@@ -94,6 +94,7 @@ dialog{border:0;border-radius:14px;padding:0;background:var(--card);color:var(--
 dialog::backdrop{background:rgb(0 0 0/.45)}
 .dlg{padding:20px;display:flex;flex-direction:column;gap:14px}
 .dlg header{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.srcs{display:grid;gap:10px}.src{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:10px 12px;border:1px solid var(--line2);border-radius:10px}.src .t{flex:1 1 200px;display:flex;flex-direction:column}.src .t small{font-size:13px;color:var(--soft)}.src-ico{width:40px;height:40px;border-radius:10px;display:grid;place-items:center;background:var(--line2);flex:none}
 .thumbbtn{padding:0;border:0;background:none;cursor:zoom-in;flex:none;line-height:0}.zoomimg{padding:0;border:0;background:none;cursor:zoom-in;display:block;max-width:100%}.zoomimg.big img{max-height:none;width:100%}.zoomimg.big{cursor:zoom-out}.origv summary{cursor:pointer;font-weight:600;padding:4px 0}.origv .prev img{max-height:60vh}
 .prev{display:flex;justify-content:center;background:var(--line2);border-radius:12px;padding:12px}
 .cam video{width:100%;max-height:60vh;background:#000;border-radius:12px;display:block;object-fit:contain}
@@ -144,6 +145,7 @@ body.leser .side,body.leser .tabbar,body.leser .mmenu{display:none!important}bod
 
 <input type="file" id="fCam" accept="image/*" capture="environment" hidden>
 <input type="file" id="fUp" accept="image/*,application/pdf,.eml,message/rfc822" multiple hidden>
+<input type="file" id="fDir" webkitdirectory multiple hidden>
 <input type="file" id="fPaket" accept=".json,application/json" hidden>
 <input type="file" id="fRe" accept="image/*,application/pdf" multiple hidden>
 <input type="file" id="fVl" accept="application/pdf" multiple hidden>
@@ -158,7 +160,7 @@ const KAT = [
   ['Bewirtung','4650'],['Arbeitsmittel / Bürobedarf','4930'],['Software und Abos','4964'],['Telefon und Internet','4920'],
   ['Reisekosten','4670'],['Fahrzeugkosten','4500'],['Miete und Raumkosten','4210'],['Fremdleistungen','3100'],
   ['Fortbildung','4945'],['Werbung','4600'],['Porto','4910'],['Versicherungen','4360'],['Geringwertige Wirtschaftsgüter (GWG)','0480'],['Sonstiges','4900']];
-const NAV = [['uebersicht','Übersicht','M3 3h7v9H3zM14 3h7v5h-7zM14 12h7v9h-7zM3 16h7v5H3z'],['eingang','Hochladen','M12 16V4M7 9l5-5 5 5M4 20h16'],['vorrat','Arbeitsvorrat','M9 11l3 3 8-8M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9'],
+const NAV = [['uebersicht','Übersicht','M3 3h7v9H3zM14 3h7v5h-7zM14 12h7v9h-7zM3 16h7v5H3z'],['eingang','Hochladen','M12 16V4M7 9l5-5 5 5M4 20h16'],
   ['belege','Belege','M6 2h12v20l-3-2-3 2-3-2-3 2zM9 7h6M9 11h6'],['rechnungen','Rechnungen','M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6M8 13h8M8 17h5'],['kunden','Kunden','M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75'],
   ['ust','Umsatzsteuer','M19 5L5 19M7 4.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5zM17 14.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5z'],['export','Export & Sicherung','M12 3v12M7 10l5 5 5-5M4 21h16'],
   ['stammdaten','Stammdaten','M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0'],['einstellungen','Einstellungen','M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z']];
@@ -260,25 +262,26 @@ function signal(v){ if (v > 50) return ['s-r','▲','Nachzahlung', '↑']; if (v
 /* ---------- Arbeitsvorrat ---------- */
 function tasks(){
   const T = [];
-  const einO = (S.eingang||[]).filter(e=>e.status==='offen').length; if (einO) T.push({k:'ZUORDNEN',c:'c-y',t:`${einO} hochgeladene Datei${einO===1?'':'en'}`,s:'Rechnung oder Beleg? Bitte kurz zuordnen oder prüfen.',go:()=>{ location.hash='#eingang'; }});
+  const einO = (S.eingang||[]).filter(e=>e.status==='offen').length; if (einO) T.push({area:'start',k:'ZUORDNEN',c:'c-y',id:'ein',t:`${einO} hochgeladene Datei${einO===1?'':'en'}`,s:'Rechnung oder Beleg? Bitte kurz zuordnen oder prüfen.',go:()=>{ location.hash='#eingang'; }});
   for (const b of S.belege) {
     if (READING.has(b.id) || b.wartet) continue;
     const nm = b.haendler || 'Beleg ohne Namen';
-    if (b.needsRescan) T.push({k:'NEU SCANNEN',c:'c-r',id:b.id,t:`${nm}, ${dDE(b.datum)}`,s:'Foto war unscharf oder schlecht lesbar.',go:()=>openBeleg(b.id)});
-    if (b.betrieblich == null) T.push({k:'BESTÄTIGEN',c:'c-y',id:b.id,t:`${nm}, ${eur(bGross(b))}`,s:b.grundBetrieb ? `Betrieblich und für die UStVA relevant? ${b.grundBetrieb}` : 'Betrieblich und für die UStVA relevant? Nicht sicher erkannt.',confirm:true});
+    if (b.needsRescan) T.push({area:'belege',k:'NEU SCANNEN',c:'c-r',id:b.id,t:`${nm}, ${dDE(b.datum)}`,s:'Foto war unscharf oder schlecht lesbar.',go:()=>openBeleg(b.id)});
+    if (b.betrieblich == null) T.push({area:'belege',k:'BESTÄTIGEN',c:'c-y',id:b.id,t:`${nm}, ${eur(bGross(b))}`,s:b.grundBetrieb ? `Betrieblich und für die UStVA relevant? ${b.grundBetrieb}` : 'Betrieblich und für die UStVA relevant? Nicht sicher erkannt.',confirm:true});
     const miss = []; if (!b.datum) miss.push('Datum'); if (!bGross(b)) miss.push('Betrag'); if (!b.kategorie) miss.push('Kategorie');
-    if (miss.length) T.push({k:'NACHTRAGEN',c:'c-y',id:b.id,t:nm,s:`Es fehlt: ${miss.join(', ')}.`,go:()=>openBeleg(b.id)});
-    if (b.kategorie === 'Bewirtung' && b.betrieblich !== false && !(b.anlass||'').trim()) T.push({k:'NACHTRAGEN',c:'c-y',id:b.id,t:`Bewirtung ${nm}`,s:'Anlass und Teilnehmer fehlen.',go:()=>openBeleg(b.id)});
+    if (miss.length) T.push({area:'belege',k:'NACHTRAGEN',c:'c-y',id:b.id,t:nm,s:`Es fehlt: ${miss.join(', ')}.`,go:()=>openBeleg(b.id)});
+    if (b.kategorie === 'Bewirtung' && b.betrieblich !== false && !(b.anlass||'').trim()) T.push({area:'belege',k:'NACHTRAGEN',c:'c-y',id:b.id,t:`Bewirtung ${nm}`,s:'Anlass und Teilnehmer fehlen.',go:()=>openBeleg(b.id)});
   }
   const seen = {};
   for (const b of S.belege) { if (!bGross(b)) continue; const key = bGross(b).toFixed(2) + '|' + (b.haendler||'').toLowerCase().slice(0,8);
-    const o = seen[key]; if (o && Math.abs(daysBetween(o.datum||today(), b.datum||today())) < 40 && !S.dismissed['dup'+b.id]) T.push({k:'PRÜFEN',c:'c-y',id:b.id,t:`${b.haendler||'Beleg'}, ${eur(bGross(b))}`,s:`Möglicher Doppelbeleg zu ${dDE(o.datum)}.`,go:()=>openBeleg(b.id),dismiss:'dup'+b.id}); seen[key] = b; }
-  for (const r of S.rechnungen) if (!r.bezahltAm && r.faellig && r.faellig < today()) T.push({k:'ZAHLUNG',c:'c-r',id:r.id,t:`${r.nummer} an ${r.kunde}`,s:`Seit ${daysBetween(r.faellig,today())} Tagen fällig, kein Zahlungseingang eingetragen.`,go:()=>openReAny(r.id)});
-  for (const r of S.rechnungen) if (r.quelle==='pdf' && !r.zugferdAm) T.push({k:'E-RECHNUNG',c:'c-y',id:r.id,t:`${r.nummer} an ${r.kunde}`,s:'Hochgeladen, aber noch keine E-Rechnung erzeugt.',go:()=>openReAny(r.id)});
+    const o = seen[key]; if (o && Math.abs(daysBetween(o.datum||today(), b.datum||today())) < 40 && !S.dismissed['dup'+b.id]) T.push({area:'belege',k:'PRÜFEN',c:'c-y',id:b.id,t:`${b.haendler||'Beleg'}, ${eur(bGross(b))}`,s:`Möglicher Doppelbeleg zu ${dDE(o.datum)}.`,go:()=>openBeleg(b.id),dismiss:'dup'+b.id}); seen[key] = b; }
+  for (const r of S.rechnungen) if (!r.bezahltAm && r.faellig && r.faellig < today()) T.push({area:'rechnungen',k:'ZAHLUNG',c:'c-r',id:r.id,t:`${r.nummer} an ${r.kunde}`,s:`Seit ${daysBetween(r.faellig,today())} Tagen fällig, kein Zahlungseingang eingetragen.`,go:()=>openReAny(r.id)});
+  for (const r of S.rechnungen) if (r.quelle==='pdf') { const ne = eChecks(r).E.length; if (ne) T.push({area:'rechnungen',k:'FEHLER',c:'c-r',id:r.id,t:`${r.nummer||'ohne Nummer'} an ${r.kunde||'?'}`,s:`${ne} ${ne===1?'Punkt muss':'Punkte müssen'} geklärt oder akzeptiert werden.`,go:()=>openReAny(r.id)}); else if (r.ungeprueft) T.push({area:'rechnungen',k:'PRÜFEN',c:'c-y',id:r.id,t:`${r.nummer||'ohne Nummer'} an ${r.kunde||'?'}`,s:'Neu angelegt. Bitte mit dem Original vergleichen und speichern.',go:()=>openReAny(r.id)}); }
+  for (const r of S.rechnungen) if (r.quelle==='pdf' && !r.zugferdAm && !r.ungeprueft && !eChecks(r).E.length) T.push({area:'rechnungen',k:'E-RECHNUNG',c:'c-y',id:r.id,t:`${r.nummer} an ${r.kunde}`,s:'Hochgeladen, aber noch keine E-Rechnung erzeugt.',go:()=>openReAny(r.id)});
   if (!klein()) { const cur = period(ustKind()); let p = shift(cur,-1);
-    for (let i=0;i<3;i++,p=shift(p,-1)) { if (p.to < (S.created||'2000')) break; if (!S.ustva[p.key]) { const dl = deadline(p); const late = dl < today(); T.push({k:'UMSATZSTEUER',c:late?'c-r':'c-y',id:p.key,t:`Voranmeldung ${p.label} abgeben`,s:late?`Frist ${dDE(dl)} ist vorbei. Schon abgegeben? Dann bitte bestätigen.`:`Frist ${dDE(dl)}, noch ${daysBetween(today(),dl)} Tage.`,go:()=>{ UI.ustRef=p.from; location.hash='ust'; }}); } } }
+    for (let i=0;i<3;i++,p=shift(p,-1)) { if (p.to < (S.created||'2000')) break; if (!S.ustva[p.key]) { const dl = deadline(p); const late = dl < today(); T.push({area:'start',k:'UMSATZSTEUER',c:late?'c-r':'c-y',id:p.key,t:`Voranmeldung ${p.label} abgeben`,s:late?`Frist ${dDE(dl)} ist vorbei. Schon abgegeben? Dann bitte bestätigen.`:`Frist ${dDE(dl)}, noch ${daysBetween(today(),dl)} Tage.`,go:()=>{ UI.ustRef=p.from; location.hash='ust'; }}); } } }
   sbTasks(T);
-  if (S.belege.length && (!S.lastBackup || daysBetween(S.lastBackup,today()) > (+ST().backupDays||7))) T.push({k:'SICHERUNG',c:'c-n',id:'bk',t:'Sicherung herunterladen',s:S.lastBackup?`Letzte Sicherung am ${dDE(S.lastBackup)}.`:'Noch keine Sicherung erstellt. Die Daten liegen nur in diesem Browser.',go:()=>{ location.hash='export'; }});
+  if (S.belege.length && (!S.lastBackup || daysBetween(S.lastBackup,today()) > (+ST().backupDays||7))) T.push({area:'start',k:'SICHERUNG',c:'c-n',id:'bk',t:'Sicherung herunterladen',s:S.lastBackup?`Letzte Sicherung am ${dDE(S.lastBackup)}.`:'Noch keine Sicherung erstellt. Die Daten liegen nur in diesem Browser.',go:()=>{ location.hash='export'; }});
   return T;
 }
 
@@ -566,7 +569,7 @@ function vUebersicht(){
   const t = totals(per), u = ust(per), [sc,sd,sw] = signal(u.kz83);
   const up = period(ustKind()), prev = shift(up,-1); const cur = (!S.ustva[prev.key] && prev.to >= (S.created||'')) ? prev : up; const dl = deadline(cur);
   const dleft = daysBetween(today(), dl);
-  const T = tasks(); const open = S.rechnungen.filter(r=>!r.bezahltAm); const wb = waitBox();
+  const T = tasks(); const open = S.rechnungen.filter(r=>!r.bezahltAm); const wb = waitBox(); const nOpen = T.filter(t=>t.area!=='start').length + EIN().filter(e=>e.status==='offen').length;
   const segs = [['monat','Monat'],['quartal','Quartal'],['jahr','Jahr']].map(([k,l])=>`<button type="button" data-per="${k}" aria-pressed="${UI.per===k}">${l}</button>`).join('');
   return header(new Date().toLocaleDateString('de-DE',{weekday:'long',day:'numeric',month:'long',year:'numeric'}), 'Übersicht',
     `<div class="seg" role="group" aria-label="Zeitraum">${segs}</div><div class="actions"><button class="btn sec sm" data-shift="-1" aria-label="Zeitraum zurück">‹</button><b style="min-width:120px;text-align:center">${esc(per.label)}</b><button class="btn sec sm" data-shift="1" aria-label="Zeitraum vor">›</button></div>`)
@@ -576,7 +579,7 @@ function vUebersicht(){
       <div class="card kpi"><span>Umsatz netto</span><b>${eur(t.umsatz)}</b><small>${P().versteuerung==='soll'?'nach Rechnungsdatum':'nach Zahlungseingang'}</small></div>
       <div class="card kpi"><span>Kosten netto</span><b>${eur(t.kosten)}</b><small>betriebliche Belege</small></div>
       <div class="card kpi"><span>Ergebnis</span><b>${eur(t.ergebnis)}</b><small>Umsatz minus Kosten</small></div>
-      <div class="card kpi"><span>Belege erfasst</span><b>${t.n}</b><small>${T.length} Aufgaben offen</small></div></div>
+      <div class="card kpi"><span>Belege erfasst</span><b>${t.n}</b><small>${nOpen} Punkte zu prüfen</small></div></div>
     <div class="row">
       ${klein() ? `<div class="card"><h2>Umsatzsteuer</h2><p>Als Kleinunternehmer nach § 19 UStG gibst du keine Voranmeldung ab. Die App blendet die Umsatzsteuer deshalb aus.</p></div>` :
       `<div class="card"><div class="head"><h2>Umsatzsteuer ${esc(per.label)}</h2><a href="#ust">ELSTER-Werte</a></div>
@@ -584,15 +587,20 @@ function vUebersicht(){
         <div class="kv"><span>Umsatzsteuer</span><span>${eur(u.out)}</span><span>abziehbare Vorsteuer</span><span>${eur(u.kz66)}</span>
         <span>Nächste Frist (${esc(cur.label)})</span><span><span class="chip ${dleft<0?'c-r':dleft<=7?'c-y':'c-n'}">${dDE(dl)} · ${dleft<0?'überfällig':'in '+dleft+' Tagen'}</span></span></div>
         ${u.open ? `<p class="note">${u.open} Beleg(e) noch nicht bestätigt, sie zählen erst danach mit.</p>`:''}</div>`}
-      <div class="card"><div class="head"><h2>Arbeitsvorrat · ${T.length}</h2><a href="#vorrat">Alle</a></div>
-        <div class="list">${T.slice(0,4).map(taskRow).join('') || '<p class="empty">✓ Nichts zu tun.</p>'}</div></div>
+      <div class="card"><h2>Zu erledigen</h2>
+        <div class="list">${todoRows(T) || '<p class="empty">✓ Nichts zu tun.</p>'}</div></div>
     </div>
     <div class="card"><div class="head"><h2>Offene Rechnungen · ${eur(open.reduce((a,r)=>a+rGross(r),0))}</h2><a href="#rechnungen">Alle Rechnungen</a></div>
       <div class="list">${open.slice(0,5).map(reRow).join('') || '<p class="empty">Keine offenen Rechnungen.</p>'}</div></div>`;
 }
+function todoRows(T){ const nE = EIN().filter(e=>e.status==='offen').length, nB = T.filter(t=>t.area==='belege').length, nR = T.filter(t=>t.area==='rechnungen').length;
+  const link = (n, h, t, s) => n ? `<a class="item" href="${h}"><span class="chip c-y">${n}</span><span class="t"><b>${t}</b><small>${s}</small></span></a>` : '';
+  return link(nE, '#eingang', 'Hochgeladen, noch zu klären', 'Rechnung oder Beleg? Kurz bestätigen.') + link(nB, '#belege', 'Belege zu prüfen', 'Bestätigen, nachtragen oder Doppelte klären.') + link(nR, '#rechnungen', 'Rechnungen zu prüfen', 'Fehler, neue Rechnungen, Zahlungen, E-Rechnung.')
+    + T.filter(t=>t.area==='start' && t.k!=='ZUORDNEN').map(taskRow).join(''); }
 function taskRow(t,i){ return `<div class="item" style="cursor:default"><span class="chip ${t.c}">${t.k}</span><span class="t"><b>${esc(t.t)}</b><small>${esc(t.s)}</small></span>
-  ${t.confirm ? `<button class="btn sm" data-bz="${t.id}" data-v="1">Betrieblich</button><button class="btn sec sm" data-bz="${t.id}" data-v="0">Privat</button>` : t.std ? `<button class="btn sm" data-sbup="${t.std.tid}|${t.std.key}">Beleg hochladen</button><button class="btn sec sm" data-sbno="${t.std.tid}|${t.std.key}">Ohne Beleg</button><button class="btn ghost sm" data-sbskip="${t.std.tid}|${t.std.key}">Überspringen</button>` : `<button class="btn sec sm" data-task="${i}">Öffnen</button>`}${t.dismiss?`<button class="btn ghost sm" data-dismiss="${t.dismiss}">Ist ok</button>`:''}</div>`; }
-function reRow(r){ const sl = UI.rsel && UI.rsel.has(r.id); return `<button type="button" class="item${sl?' selb':''}" data-re="${r.id}"${UI.rsel?` aria-pressed="${sl}"`:''}>${UI.rsel?`<span class="ck" aria-hidden="true">${sl?'✓':''}</span>`:''}<span class="t"><b>${esc(r.nummer)} · ${esc(r.kunde)}</b><small>Rechnung vom ${dDE(r.datum)}</small></span>${r.quelle==='pdf'?(r.zugferdAm?'<span class="chip c-g">✓ E-Rechnung</span>':'<span class="chip c-y">● E-Rechnung offen</span>'):''}${reChip(r)}<span class="amt">${eur(rGross(r))}</span></button>`; }
+  ${t.confirm ? `<button class="btn sm" data-bz="${t.id}" data-v="1">Betrieblich</button><button class="btn sec sm" data-bz="${t.id}" data-v="0">Privat</button>` : t.std ? `<button class="btn sm" data-sbup="${t.std.tid}|${t.std.key}">Beleg hochladen</button><button class="btn sec sm" data-sbno="${t.std.tid}|${t.std.key}">Ohne Beleg</button><button class="btn ghost sm" data-sbskip="${t.std.tid}|${t.std.key}">Überspringen</button>` : `<button class="btn sec sm" data-task="${esc(t.k+"|"+t.id)}">Öffnen</button>`}${t.dismiss?`<button class="btn ghost sm" data-dismiss="${t.dismiss}">Ist ok</button>`:''}</div>`; }
+function reCheckChip(r){ if (r.quelle !== 'pdf') return ''; const n = eChecks(r).E.length; return n ? `<span class="chip c-r">▲ ${n} Fehler</span>` : r.ungeprueft ? '<span class="chip c-y">● prüfen</span>' : ''; }
+function reRow(r){ const sl = UI.rsel && UI.rsel.has(r.id); return `<button type="button" class="item${sl?' selb':''}" data-re="${r.id}"${UI.rsel?` aria-pressed="${sl}"`:''}>${UI.rsel?`<span class="ck" aria-hidden="true">${sl?'✓':''}</span>`:''}<span class="t"><b>${esc(r.nummer)} · ${esc(r.kunde)}</b><small>Rechnung vom ${dDE(r.datum)}</small></span>${reCheckChip(r)}${r.quelle==='pdf' && !reCheckChip(r)?(r.zugferdAm?'<span class="chip c-g">✓ E-Rechnung</span>':'<span class="chip c-y">● E-Rechnung offen</span>'):''}${reChip(r)}<span class="amt">${eur(rGross(r))}</span></button>`; }
 function beRow(b){ const sl = UI.sel && UI.sel.has(b.id); return `<button type="button" class="item${sl?' selb':''}" data-be="${b.id}"${UI.sel?` aria-pressed="${sl}"`:''}>${UI.sel?`<span class="ck" aria-hidden="true">${sl?'✓':''}</span>`:''}${b.quelle==='standard'?'<span class="thumb" aria-hidden="true"></span>':`<img class="thumb" data-img="${b.id}" alt="">`}<span class="t"><b>${esc(b.haendler||'Ohne Namen')}</b><small>${dDE(b.datum)} · ${esc(b.kategorie||'ohne Kategorie')}${b.std?` · Standard: ${esc(SB().find(t=>t.id===b.std)?.name||'')}`:''}${b.quelle==='standard'?' · ohne Beleg':''}</small></span>${chipFor(b)}<span class="amt">${eur(bGross(b))}</span></button>`; }
 
 function vVorrat(){
@@ -612,13 +620,15 @@ const fileToUrl = f => new Promise((ok, no) => { const fr = new FileReader(); fr
 async function einFile(e){ const u = await getImg('in_'+e.id); if (!u) return null; return new File([await dataUrlToBlob(u)], e.name, { type: e.mime || (e.pdf ? 'application/pdf' : 'image/jpeg') }); }
 function einRow(e){
   const b = e.typ==='beleg' && e.ref ? S.belege.find(x=>x.id===e.ref) : null, re = e.typ==='rechnung' && e.ref ? S.rechnungen.find(x=>x.id===e.ref) : null;
-  const typChip = e.status==='offen' && e.typ==='unklar' ? '<span class="chip c-y">● Rechnung oder Beleg?</span>' : e.status==='offen' ? '<span class="chip c-y">● Rechnung noch prüfen</span>' : e.typ==='rechnung' ? (re ? '<span class="chip c-g">✓ Rechnung</span>' : '<span class="chip c-n">Rechnung gelöscht</span>') : (b ? '<span class="chip c-g">✓ Beleg</span>' : '<span class="chip c-n">Beleg gelöscht</span>');
+  const vs = e.status==='offen' ? (e.vorschlag || (e.typ==='unklar' ? '' : e.typ)) : '';
+  const typChip = e.status==='offen' ? (e.busy ? '<span class="chip"><span class="spin" style="width:10px;height:10px"></span> wird angelegt …</span>' : vs==='rechnung' ? '<span class="chip c-y">● Vorschlag: Rechnung</span>' : vs==='beleg' ? '<span class="chip c-y">● Vorschlag: Beleg</span>' : '<span class="chip c-y">● Rechnung oder Beleg?</span>')
+    : e.typ==='rechnung' ? (re ? '<span class="chip c-g">✓ Rechnung</span>' : '<span class="chip c-n">Rechnung gelöscht</span>') : (b ? '<span class="chip c-g">✓ Beleg</span>' : '<span class="chip c-n">Beleg gelöscht</span>');
   const sub = `${dDE(e.at)} · ${esc(e.why||'')}${e.mail ? ` · ✉ ${esc(e.mail.from)}${e.mail.subject ? ': ' + esc(e.mail.subject.slice(0,60)) : ''}` : ''}`;
   let act = '';
-  if (e.status==='offen' && e.typ==='unklar') act = `${e.pdf?`<button type="button" class="btn sm" data-ein="${e.id}|rechnung">Ist eine Rechnung</button>`:''}<button type="button" class="btn ${e.pdf?'sec':''} sm" data-ein="${e.id}|beleg">Ist ein Beleg</button>`;
-  else if (e.status==='offen') act = `<button type="button" class="btn sm" data-ein="${e.id}|rechnung">Prüfen</button><button type="button" class="btn ghost sm" data-ein="${e.id}|beleg">Ist ein Beleg</button>`;
+  if (e.status==='offen' && !e.busy) { const bt = (k, l) => `<button type="button" class="btn ${vs===k?'':'sec'} sm" data-ein="${e.id}|${k}">${vs===k?'✓ ':''}${l}</button>`;
+    act = `${bt('beleg','Beleg')}${e.pdf ? bt('rechnung','Rechnung') : ''}<button type="button" class="btn ghost sm" data-eindel="${e.id}" aria-label="Löschen">Löschen</button>`; }
   else if (b) act = `<button type="button" class="btn ghost sm" data-be="${b.id}">Öffnen</button>${e.pdf && e.hasFile ? `<button type="button" class="btn ghost sm" data-ein="${e.id}|zurechnung">Ist eine Rechnung</button>` : ''}`;
-  else if (re) act = `<button type="button" class="btn ghost sm" data-re="${re.id}">Öffnen</button>`;
+  else if (re) act = `<button type="button" class="btn ghost sm" data-re="${re.id}">Öffnen</button>${e.hasFile ? `<button type="button" class="btn ghost sm" data-ein="${e.id}|zubeleg">Ist ein Beleg</button>` : ''}`;
   return `<div class="item" style="cursor:default"><button type="button" class="thumbbtn" data-einview="${e.id}" aria-label="Vorschau groß anzeigen"><img class="thumb" data-inth="${e.id}" alt=""></button><span class="t"><b>${esc(b?.haendler || (re ? re.nummer+' · '+re.kunde : '') || e.name)}</b><small>${sub}</small></span>${typChip}<span class="actions" style="gap:6px">${act}</span></div>`; }
 /* E-Mail-Postfach (IMAP, z. B. Strato) über den eigenen Kontor-Postfach-Worker. Das Passwort bleibt nur im Arbeitsspeicher. */
 let MAILPASS = '', MAILBUSY = false, MAILTIMER = null, MAILLAST = null;
@@ -659,15 +669,44 @@ async function mailCheck(auto){
   if (!auto && !files.length && MAILLAST?.ok) toast(mails ? `${mails} Mail(s) gelesen, keine neuen Anhänge.` : 'Keine neuen Mails mit Anhang.');
 }
 function vEingang(){
-  const E = EIN(), offen = E.filter(e=>e.status==='offen'), done = E.filter(e=>e.status!=='offen').sort((a,b)=>(b.ts||0)-(a.ts||0)).slice(0,40);
-  return header('Alles an einer Stelle', 'Hochladen', '')
-   + `<div class="card"><p style="margin:0">Fotografiere Belege oder lade Dateien hoch, auch mehrere auf einmal. Auch E-Mails gehen: Zieh sie aus Apple Mail oder Outlook auf „Dateien hochladen“ (als .eml), dann holt die App die Anhänge heraus. Die App erkennt selbst, ob es <b>deine eigene Rechnung</b> ist (deine Steuernummer oder USt-IdNr. steht drauf) oder ein <b>Beleg</b> von jemand anderem. Ist sie sich nicht sicher, fragt sie hier nach.</p>
-      <div class="actions"><button class="btn" data-act="cam">${ico(CAM)}Beleg scannen</button><button class="btn sec" data-act="up">${ico('M12 16V4M7 9l5-5 5 5M4 20h16')}Dateien hochladen</button><button class="btn ghost" data-act="sammel" aria-pressed="${!!ST().sammel}">${ST().sammel ? '✓ Sammelmodus an' : 'Sammelmodus aus'}</button></div>
-      <p class="note" style="margin:0">Sammelmodus: Belege erst nur speichern und später alle auf einmal auslesen lassen.</p></div>` + mailCard()
+  const E = EIN(), offen = E.filter(e=>e.status==='offen'), nv = offen.filter(e=>e.vorschlag && !e.busy).length, done = E.filter(e=>e.status!=='offen').sort((a,b)=>(b.ts||0)-(a.ts||0)).slice(0,40);
+  const src = (ic, t, s2, act) => `<div class="src"><div class="src-ico" aria-hidden="true">${ico(ic,22)}</div><div class="t"><b>${t}</b><small>${s2}</small></div><div class="actions">${act}</div></div>`;
+  return header('Alles kommt hier an', 'Hochladen', '')
+   + (offen.length ? `<div class="card"><div class="head"><h2>Zu klären · ${offen.length}</h2>${nv ? `<button class="btn sm" data-act="einall">Alle Vorschläge übernehmen (${nv})</button>` : ''}</div>
+       <p class="note" style="margin:0">Sag nur, ob es eine Rechnung oder ein Beleg ist. Der Vorschlag der App ist schon markiert. Alles Weitere prüfst du danach unter Belege und Rechnungen.</p>
+       <div class="list">${offen.map(einRow).join('')}</div></div>` : '')
+   + `<div class="card"><h2>Quellen</h2><div class="srcs">
+      ${src('M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z', 'Ordner', folderInfo(), folderActs())}
+      ${src('M4 4h16v16H4zM4 6l8 7 8-7', 'E-Mail', MC().url && MC().user ? `Postfach ${esc(MC().user)}${S.mailState?.at ? ' · zuletzt ' + new Date(S.mailState.at).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'}) : ''}` : 'Postfach per Worker abrufen oder Mails als .eml-Datei hochladen', `<a class="btn sec sm" href="#mailbox">Postfach</a>`)}
+      ${src('M12 16V4M7 9l5-5 5 5M4 20h16', 'Dateien', 'PDFs, Fotos und E-Mails (.eml), auch mehrere auf einmal', `<button class="btn sec sm" data-act="up">Dateien wählen</button>`)}
+      ${src(CAM, 'Kamera', 'Kassenbon fotografieren. Scans werden direkt als Beleg angelegt.', `<button class="btn sm" data-act="cam">Scannen</button>`)}
+     </div><p class="note" style="margin:0">Belege erst sammeln und später zusammen auslesen: <button class="btn ghost sm" data-act="sammel" aria-pressed="${!!ST().sammel}">${ST().sammel ? '✓ Sammelmodus an' : 'Sammelmodus aus'}</button></p></div>`
+   + (UI.showMail || location.hash === '#mailbox' ? mailCard() : '')
    + waitBox()
-   + (offen.length ? `<div class="card"><h2>Zu klären · ${offen.length}</h2><div class="list">${offen.map(einRow).join('')}</div></div>` : '')
-   + `<div class="card"><div class="head"><h2>Zuletzt hochgeladen</h2>${done.length?'<button class="btn ghost sm" data-act="einclear">Liste leeren</button>':''}</div><div class="list">${done.map(einRow).join('') || '<p class="empty">Noch nichts hochgeladen.</p>'}</div>
+   + `<div class="card"><div class="head"><h2>Zuletzt übernommen</h2>${done.length?'<button class="btn ghost sm" data-act="einclear">Liste leeren</button>':''}</div><div class="list">${done.map(einRow).join('') || '<p class="empty">Noch nichts übernommen.</p>'}</div>
       ${done.length?'<p class="note">„Liste leeren“ entfernt nur diese Übersicht. Belege und Rechnungen bleiben.</p>':''}</div>`; }
+/* Ordner als Quelle: in Chrome und Edge am Computer merkt sich die App den Ordner, sonst wählst du ihn jedes Mal */
+const DIR_OK = typeof window.showDirectoryPicker === 'function' && !window.claude && window.top === window.self;
+let DIRH = null, DIRPERM = '';
+async function dirLoad(){ if (!DIR_OK || DIRH) return; try { const h = await tx('img','readonly',s=>s.get('dirhandle_'+(TEN.current||''))); if (h && h.kind === 'directory') { DIRH = h; DIRPERM = await h.queryPermission({mode:'read'}); } } catch(_){} }
+function folderInfo(){ const f = ST().ordner; if (DIR_OK) return DIRH ? `${esc(DIRH.name)}${f?.at ? ' · zuletzt eingelesen ' + dDE(f.at) : ''}${DIRPERM==='granted' ? '' : ' · Zugriff beim nächsten Einlesen bestätigen'}` : 'Zum Beispiel deinen Dropbox-Ordner für Belege. Die App merkt sich den Ordner und liest nur neue Dateien.';
+  return `Ordner wählen, die App übernimmt nur Dateien, die neu sind.${f?.name ? ' Zuletzt: ' + esc(f.name) : ''} Dieser Browser kann sich den Ordner nicht merken, das geht nur in Chrome oder Edge am Computer.`; }
+function folderActs(){ if (DIR_OK) return DIRH ? `<button class="btn sm" data-act="dirscan">Neue Dateien einlesen</button><button class="btn ghost sm" data-act="dirpick">Anderer Ordner</button>` : `<button class="btn sec sm" data-act="dirpick">Ordner festlegen</button>`;
+  return `<button class="btn sec sm" data-act="dirinput">Ordner wählen</button>`; }
+const DIR_EXT = /\.(pdf|jpe?g|png|heic|webp|eml)$/i;
+async function dirFiles(h, depth = 0, path = ''){ const out = []; for await (const [name, ent] of h.entries()) { if (name.startsWith('.')) continue;
+    if (ent.kind === 'file' && DIR_EXT.test(name)) { const f = await ent.getFile(); out.push(Object.assign(f, { _path: path + name })); } else if (ent.kind === 'directory' && depth < 2) out.push(...await dirFiles(ent, depth + 1, path + name + '/')); } return out; }
+async function dirImport(files, name){ const seen = (S.folderSeen ||= {}); const neu = files.filter(f => DIR_EXT.test(f.name) && !seen[eKey([f._path || f.webkitRelativePath || f.name, f.size, f.lastModified].join('|'))]);
+  for (const f of neu) seen[eKey([f._path || f.webkitRelativePath || f.name, f.size, f.lastModified].join('|'))] = today();
+  ST().ordner = { name, at: today() }; save();
+  if (!neu.length) { render(); return toast(`Keine neuen Dateien in „${name}“.`); }
+  await handleUploads(neu); }
+async function dirScan(pick){ try {
+    if (pick || !DIRH) { DIRH = await window.showDirectoryPicker({ id:'kontor-belege', mode:'read' }); await tx('img','readwrite',s=>s.put(DIRH, 'dirhandle_'+(TEN.current||''))); }
+    DIRPERM = await DIRH.queryPermission({mode:'read'}); if (DIRPERM !== 'granted') DIRPERM = await DIRH.requestPermission({mode:'read'});
+    if (DIRPERM !== 'granted') return toast('Ohne Zugriff kann die App den Ordner nicht lesen.');
+    openDlg(`<header><h2>Ordner wird gelesen</h2></header><p><span class="spin"></span> ${esc(DIRH.name)} …</p>`); const files = await dirFiles(DIRH); closeDlg(); await dirImport(files, DIRH.name);
+  } catch(e){ closeDlg(); if (e && e.name === 'AbortError') return; toast('Der Ordner konnte nicht gelesen werden: ' + (e.message || e)); } }
 async function einBig(e){ const b = e.typ==='beleg' && e.ref ? S.belege.find(x=>x.id===e.ref) : null; if (b) { const u = await getImg(b.id); if (u) return u; }
   if (e.typ==='rechnung' && e.ref && PREVC[e.ref]) return PREVC[e.ref];
   const f = await einFile(e); if (!f) { if (e.typ==='rechnung' && e.ref) { const pb = await getImg('pdf_'+e.ref); if (pb) return (await pdfToImage(new File([unb64(pb)], 'r.pdf', {type:'application/pdf'}))).dataUrl; } return ''; }
@@ -681,13 +720,17 @@ async function einView(id){ const e = EIN().find(x=>x.id===id); if (!e) return;
   openDlg(`<header><h2>${esc(e.name||'Dokument')}</h2><button class="btn ghost" data-close>Schließen</button></header><div class="prev" id="einBig"><span class="spin"></span></div><div id="einRowBig">${einRow(e).replace('class="item"','class="item" data-big="1"').replace(/<button type="button" class="thumbbtn"[\s\S]*?<\/button>/,'')}</div>`);
   const u = await einBig(e).catch(()=>''); const el = $('#einBig'); if (el) el.innerHTML = u ? `<button type="button" class="zoomimg" data-zoom="1" aria-label="Groß anzeigen"><img src="${u}" alt="Vorschau"></button>` : '<p class="note">Keine Vorschau vorhanden.</p>'; }
 function einAdd(o){ const e = { id:uid(), at:today(), ts:Date.now(), status:'erledigt', ...o }; EIN().push(e); if (EIN().length > 200) { const old = EIN().filter(x=>x.status!=='offen').sort((a,b)=>(a.ts||0)-(b.ts||0))[0]; if (old) einDel(old); } return e; }
-function einDel(e){ S.eingang = EIN().filter(x=>x!==e); delImg('in_'+e.id).catch(()=>{}); delImg('inth_'+e.id).catch(()=>{}); }
+function einDel(e){ S.eingang = EIN().filter(x=>x!==e); getImg('in_'+e.id).then(u => { if (u) Object.defineProperty(e, '_url', { value:u, enumerable:false, configurable:true }); delImg('in_'+e.id).catch(()=>{}); }); delImg('inth_'+e.id).catch(()=>{}); }
 async function einBeleg(e, f){ const n = S.belege.length; await handlePhoto(f, 'upload'); const b = S.belege.length > n ? S.belege[S.belege.length-1] : null; e.typ = 'beleg'; e.status = 'erledigt'; e.ref = b ? b.id : ''; save(); }
+const TRANK = ['FEHLER','PRÜFEN','NEU SCANNEN','BESTÄTIGEN','NACHTRAGEN','STANDARD','ZAHLUNG','E-RECHNUNG'];
+function pruefCard(area, title){ const T = tasks().filter(t=>t.area===area).sort((a,b)=>TRANK.indexOf(a.k)-TRANK.indexOf(b.k)); if (!T.length) return '';
+  const open = UI['pc_'+area] || T.length <= 5, list = open ? T : T.slice(0,5);
+  return `<div class="card"><div class="head"><h2>${title} · ${T.length}</h2></div><div class="list">${list.map(taskRow).join('')}</div>${open ? '' : `<button class="btn ghost sm" data-pcall="${area}">Alle ${T.length} zeigen</button>`}</div>`; }
 function vBelege(){
   const f = UI.belegFilter.toLowerCase();
   const list = S.belege.filter(b => !f || [b.haendler,b.kategorie,b.datum].join(' ').toLowerCase().includes(f)).sort((a,b)=>(b.datum||'').localeCompare(a.datum||''));
   return header(`${S.belege.length} Belege`, 'Belege', `<a class="btn" href="#eingang">${ico(CAM)}Scannen oder hochladen</a><button class="btn ghost" data-act="new">Ohne Bild erfassen</button>${window.claude ? '<button class="btn ghost" data-act="paketread">Paket von GitHub auslesen</button>' : ''}`)
-   + waitBox() + `<div class="card"><div class="head"><h2>Standardbelege · ${SB().length}</h2><button class="btn sec sm" data-act="newsb">+ Standardbeleg</button></div>
+   + waitBox() + pruefCard('belege', 'Belege zu prüfen') + `<div class="card"><div class="head"><h2>Standardbelege · ${SB().length}</h2><button class="btn sec sm" data-act="newsb">+ Standardbeleg</button></div>
         <p class="note">Wiederkehrende Kosten wie Miete, Telefon oder Software-Abos. Die App erinnert, wenn der Beleg des Monats fehlt, ordnet neue Belege automatisch zu und vergleicht den Betrag. Fehlt ein Beleg, lädst du ihn hoch oder buchst ohne Beleg.</p>
         <div class="list">${SB().map(sbRow).join('') || '<p class="empty">Noch keine Standardbelege. Leg einen an, oder öffne einen Beleg und tippe „Als Standardbeleg merken“.</p>'}</div></div>
       <div class="card"><label>Suchen<input id="bSearch" type="search" value="${esc(UI.belegFilter)}" placeholder="Händler, Kategorie oder Datum"></label>
@@ -704,7 +747,7 @@ function vRechnungen(){
   const fl = UI.reFilter; const list = S.rechnungen.filter(r => fl==='alle' || (fl==='offen' ? !r.bezahltAm : !!r.bezahltAm)).sort((a,b)=>(b.datum||'').localeCompare(a.datum||''));
   const segs = [['offen','Offen'],['bezahlt','Bezahlt'],['alle','Alle']].map(([k,l])=>`<button type="button" data-ref="${k}" aria-pressed="${fl===k}">${l}</button>`).join('');
   return header('Ausgangsrechnungen', 'Rechnungen', `${VL()?'<button class="btn" data-act="newinv">+ Rechnung schreiben</button>':''}<a class="btn ${VL()?'sec':''}" href="#eingang">Rechnungs-PDF hochladen</a><button class="btn sec" data-act="vl">${VL()?'Vorlage':'Vorlage aus meinen Rechnungen'}</button><button class="btn ghost sm" data-act="newre">Ohne PDF erfassen</button>`)
-   + `<div class="card"><div class="seg" role="group" aria-label="Filter">${segs}</div>
+   + pruefCard('rechnungen', 'Rechnungen zu prüfen') + `<div class="card"><div class="seg" role="group" aria-label="Filter">${segs}</div>
      ${rselBar(list)}<div class="list">${list.map(reRow).join('') || '<p class="empty">Keine Rechnungen in dieser Ansicht.</p>'}</div>
      <p class="note">Lade deine fertige Rechnung als PDF hoch, zum Beispiel aus InDesign. Die App prüft sie gegen deinen Kundenstamm und die Pflichtangaben und erzeugt daraus eine ZUGFeRD-Rechnung, für Behörden zusätzlich eine XRechnung. „Bezahlt am“ setzt du von Hand. Der Kontoauszug-Abgleich folgt später.</p></div>`;
 }
@@ -744,7 +787,7 @@ function vUst(){
   + `<div class="row">
       <div class="sig ${sc}" style="flex:1 1 260px"><div class="dot" aria-hidden="true">${sd}</div><div><span style="font-size:13px;font-weight:600">${sd} ${sw} (Kz. 83)</span><b>${eur(Math.abs(u.kz83))}</b></div></div>
       <div class="sig ${done?'s-g':dleft<0?'s-r':'s-y'}" style="flex:1 1 260px"><div class="dot" aria-hidden="true">${done?'✓':'●'}</div><div><span style="font-size:13px;font-weight:600">${done?'✓ abgegeben':'● Abgabe und Zahlung bis'}</span><b style="font-size:20px">${done?dDE(done):dDE(dl)+(dleft>=0?' · in '+dleft+' Tagen':' · überfällig')}</b></div></div></div>
-    ${u.open?`<div class="warn">${u.open} Beleg(e) aus diesem Zeitraum sind noch nicht bestätigt und fehlen in der Vorsteuer. <a href="#vorrat">Zum Arbeitsvorrat</a></div>`:''}
+    ${u.open?`<div class="warn">${u.open} Beleg(e) aus diesem Zeitraum sind noch nicht bestätigt und fehlen in der Vorsteuer. <a href="#belege">Zu den Belegvorrat</a></div>`:''}
     ${vstCard(per)}
     <div class="card"><div class="head"><div><h2>Werte für ELSTER</h2><p class="note">So im Formular eintragen. „Kopieren“ legt den Wert in die Zwischenablage.</p></div></div>
      <div class="scroll"><table class="stack"><thead><tr><th>Kz.</th><th>Bezeichnung</th><th class="n">Grundlage</th><th class="n">Steuer</th><th></th></tr></thead><tbody>
@@ -844,7 +887,7 @@ async function handlePhoto(file, source){
   pending = { ...res, source };
   if (source === 'upload') return acceptPhoto();
   openDlg(`<header><h2>Foto übernehmen?</h2><button class="btn ghost" data-close>Abbrechen</button></header>
-    <div class="sig ${res.sharpOk?'s-g':'s-y'}"><div class="dot" aria-hidden="true">${res.sharpOk?'✓':'!'}</div><div><span style="font-weight:700">${res.sharpOk?'Scharf genug':'Möglicherweise unscharf'}</span><br><small>${res.sharpOk?'Text ist gut lesbar.':'Besser noch einmal aufnehmen. Übernimmst du es trotzdem, kommt eine Aufgabe in den Arbeitsvorrat.'}</small></div></div>
+    <div class="sig ${res.sharpOk?'s-g':'s-y'}"><div class="dot" aria-hidden="true">${res.sharpOk?'✓':'!'}</div><div><span style="font-weight:700">${res.sharpOk?'Scharf genug':'Möglicherweise unscharf'}</span><br><small>${res.sharpOk?'Text ist gut lesbar.':'Besser noch einmal aufnehmen. Übernimmst du es trotzdem, kommt eine Aufgabe in den Belegen unter „Zu prüfen“.'}</small></div></div>
     <div class="prev"><img src="${res.dataUrl}" alt="Vorschau des Belegs"></div>
     <p class="note" style="text-align:center">Zuschnitt und Kontrast macht die App automatisch. Im Zweifel bleibt etwas mehr Rand stehen.</p>
     <div class="actions" style="justify-content:center"><button class="btn" data-act="accept">Übernehmen</button><button class="btn sec" data-act="retake">Neu aufnehmen</button></div>`);
@@ -856,7 +899,7 @@ async function acceptPhoto(){
     if (p.source === 'upload') { closeDlg(); return toast(`Gespeichert. ${n} Beleg(e) warten aufs Auslesen.`); }
     return openDlg(`<header><h2>Beleg gespeichert</h2><button class="btn ghost" data-close>Später</button></header><p>${n} Beleg(e) warten aufs Auslesen.</p>
       <div class="actions"><button class="btn" data-act="cam">${ico(CAM)}Nächsten Beleg scannen</button><button class="btn sec" data-act="batchgo">Scan fertig – alle auslesen</button></div>`); }
-  save(); closeDlg(); extract(b);
+  save(); closeDlg(); extract(b, false, p.source === 'upload');
 }
 const ARTEFAKT_URL = 'https://claude.ai/artifact/JcBCJkbKR6N2XFmy2WxkJX';
 const LESER = !!window.KONTOR_LESER; let LESER_OUT = null;
@@ -905,7 +948,7 @@ async function paketApply(j){
   for (const it of j.items || []) { const b = S.belege.find(x => x.id === it.id); if (!b) { miss++; continue; }
     Object.assign(b, it.f); b.wartet = false; if (it.img) await putImg(b.id, it.img); delImg('orig_'+b.id).catch(()=>{}); sbLinkNew(b); n++; }
   save(); render(); const chk = S.belege.filter(b => (j.items||[]).some(it => it.id === b.id) && (b.kiMsg || b.betrieblich == null || dupOf(b) || b.needsRescan)).length;
-  closeDlg(); toastAct(`${n} Beleg(e) übernommen.${miss ? ` ${miss} nicht gefunden.` : ''}${chk ? ` ${chk} brauchen deine Prüfung.` : ''}`, chk ? 'Zum Arbeitsvorrat' : 'Ansehen', () => { location.hash = chk ? '#vorrat' : '#belege'; });
+  closeDlg(); toastAct(`${n} Beleg(e) übernommen.${miss ? ` ${miss} nicht gefunden.` : ''}${chk ? ` ${chk} brauchen deine Prüfung.` : ''}`, 'Zu den Belegen', () => { location.hash = '#belege'; });
 }
 let batchRun = false;
 async function batchGo(nocache){
@@ -915,7 +958,7 @@ async function batchGo(nocache){
   try { for (const b of list) { i++; b.wartet = false; toast(`Lese Beleg ${i} von ${list.length} …`); await extract(b, !!nocache, true); } }
   finally { batchRun = false; }
   const chk = list.filter(b => b.kiMsg || b.betrieblich == null || dupOf(b) || b.needsRescan).length;
-  save(); render(); toastAct(`${list.length} Beleg(e) gelesen.${chk ? ` ${chk} brauchen deine Prüfung.` : ''}`, chk ? 'Zum Arbeitsvorrat' : 'Ansehen', () => { location.hash = chk ? '#vorrat' : '#belege'; });
+  save(); render(); toastAct(`${list.length} Beleg(e) gelesen.${chk ? ` ${chk} brauchen deine Prüfung.` : ''}`, 'Zu den Belegen', () => { location.hash = '#belege'; });
 }
 function applyRead(b, r){
   b.haendler = r.haendler || b.haendler; if (r.belegnummer) b.belegnr = String(r.belegnummer).trim().slice(0,40); if (/^\d{4}-\d{2}-\d{2}$/.test(r.datum||'')) b.datum = r.datum;
@@ -1353,6 +1396,20 @@ function eChecks(r){
   return { E: E.filter(x => !acc[eKey(x)]), A, W, OK, diff, k, s };
 }
 let pendingPdf = null; // { bytes, name } bis zum Speichern
+async function invoiceRead(file){
+  let bytes, t; try { bytes = new Uint8Array(await file.arrayBuffer()); t = await pdfText(bytes); } catch(e){ throw new Error('PDF nicht lesbar (verschlüsselt oder beschädigt?)'); }
+  const local = bankLocal(t.text);
+  if (t.text.replace(/\s/g,'').length < 60) return { bytes, msg:'Dieses PDF enthält keinen auslesbaren Text, zum Beispiel weil die Schrift in Pfade umgewandelt wurde. Bitte die Angaben von Hand eintragen oder ohne „Text in Pfade umwandeln“ exportieren.', r: Object.assign({ quelle:'pdf', pdfName:file.name, bezahltAm:'', weg:'' }, fromClaude({}, local)) };
+  let j = null, msg = ''; const loc = invLocal(local.red);
+  try { j = await readInvoiceWithClaude(local.red); if (j && !invFits(mergeInv(j, loc)) && !invFits(loc)) { const j2 = await readInvoiceWithClaude(local.red + '\n\nHinweis: Ein erster Versuch ergab Positionen, deren Summe nicht zur Nettosumme passt. Bitte jede Zeile der Leistungstabelle genau prüfen.').catch(()=>null); if (j2 && invFits(mergeInv(j2, loc))) j = j2; } }
+  catch(e){ const er = aiErr(e); msg = er.code === 'none' ? 'Die App hat die Rechnung auf dem Gerät gelesen, ohne Claude. Bitte die Angaben mit dem Original vergleichen.' : er.text + ' Die App hat die Rechnung deshalb auf dem Gerät gelesen. Bitte die Angaben prüfen. (Fehlercode: ' + er.code + ')'; }
+  j = mergeInv(j, loc);
+  const r = Object.assign({ quelle:'pdf', pdfName:file.name, bezahltAm:'', weg:'' }, fromClaude(j||{}, local));
+  const k = kFind(r.kunde, r.kUstid); if (k) { r.kundeId = k.id; r.behoerde = !!k.behoerde; if (!r.leitweg) r.leitweg = k.leitweg||''; }
+  if (r.leitweg) r.behoerde = true; return { r, msg, bytes };
+}
+async function invoiceCreate(file){ const { r, msg, bytes } = await invoiceRead(file);
+  r.id = uid(); r.ungeprueft = true; if (msg) r.leseHinweis = msg; eApply(r); await putImg('pdf_'+r.id, b64(bytes)); S.rechnungen.push(r); setTimeout(learnKatalog, 0); save(); return r; }
 async function handleInvoicePdf(file){
   openDlg(`<header><h2>Rechnung wird gelesen</h2></header><p><span class="spin"></span> Text aus dem PDF ziehen, Bankdaten lokal entfernen, Claude liest die Rechnungsangaben …</p><p class="note">An Claude geht nur der Rechnungstext ohne IBAN, BIC und Kontonummer. Kundenstamm und Stammdaten bleiben auf dem Gerät.</p>`);
   let bytes, t;
@@ -1389,7 +1446,7 @@ function openPruefung(r, msg=''){
     <td><input class="e_p" inputmode="decimal" value="${de2(p.preis)}" aria-label="Einzelpreis netto" style="width:100px"></td><td><input class="e_r" inputmode="decimal" value="${num(p.rabatt)?de2(p.rabatt).replace(/,00$/,''):''}" aria-label="Rabatt in Prozent" placeholder="–" style="width:64px"></td>
     <td><select class="e_s" aria-label="Steuersatz">${[19,7,0].map(s=>`<option value="${s}"${num(p.satz)===s?' selected':''}>${s} %</option>`).join('')}</select></td><td class="n">${eur(lineNet(p))}</td></tr>`).join('');
   const ready = !c.E.length;
-  openDlg(`<header><h2>${r.id?'Rechnung '+esc(r.nummer):'Rechnung prüfen'}</h2><button class="btn ghost" data-close>Schließen</button></header>${!r.id && UI.curInvFile ? `<p class="note">Als deine eigene Rechnung eingeordnet. Falsch? <button type="button" class="btn ghost sm" data-act="asbeleg">Ist ein fremder Beleg</button></p>` : ''}${r.id && RQ.length ? `<div class="sig s-y"><div class="dot" aria-hidden="true">●</div><div style="flex:1"><b style="font-size:15px">Noch ${RQ.length} hochgeladene Rechnung(en) zu prüfen</b></div><button class="btn sm" data-act="renext">Nächste Rechnung</button></div>` : ''}
+  openDlg(`<header><h2>${r.id?'Rechnung '+esc(r.nummer):'Rechnung prüfen'}</h2><button class="btn ghost" data-close>Schließen</button></header>${!r.id && UI.curInvFile ? `<p class="note">Als deine eigene Rechnung eingeordnet. Falsch? <button type="button" class="btn ghost sm" data-act="asbeleg">Ist ein fremder Beleg</button></p>` : ''}${r.id && r.ungeprueft ? `<div class="sig s-y" style="flex-wrap:wrap"><div class="dot" aria-hidden="true">●</div><div style="flex:1 1 220px"><b style="font-size:15px">Neu angelegt, noch nicht geprüft</b><small>Vergleiche die Angaben mit dem Original und tippe dann „Änderungen speichern“. Damit gilt die Rechnung als geprüft.</small></div><button type="button" class="btn ghost sm" data-act="re2beleg" data-id="${r.id}">Ist ein Beleg</button></div>` : ''}${r.id && RQ.length ? `<div class="sig s-y"><div class="dot" aria-hidden="true">●</div><div style="flex:1"><b style="font-size:15px">Noch ${RQ.length} hochgeladene Rechnung(en) zu prüfen</b></div><button class="btn sm" data-act="renext">Nächste Rechnung</button></div>` : ''}
     ${msg?`<div class="warn">${esc(msg)}</div>`:''}
     ${(r.id || UI.curInvFile) ? `<details class="origv" open><summary>Original-PDF ansehen</summary><div class="prev" data-invprev="${r.id||'neu'}"><span class="spin"></span></div></details>` : ''}
     ${locked?`<div class="sig s-g"><div><b style="font-size:15px">✓ E-Rechnung erstellt am ${dDE(r.zugferdAm)}</b><small>Die Angaben sind jetzt gesperrt. Für Änderungen schreibst du eine Korrektur- oder Stornorechnung.</small></div></div>`:''}
@@ -1582,7 +1639,7 @@ async function eSave(){
   const r = readEdit(eCur()); const isNew = !r.id;
   if (!r.nummer) return toast('Bitte die Rechnungsnummer eintragen.');
   if (isNew) { if (!pendingPdf) return toast('Das PDF fehlt. Bitte neu hochladen.'); r.id = uid(); setTimeout(learnKatalog, 0); await putImg('pdf_'+r.id, b64(pendingPdf.bytes)); pendingPdf = null; S.rechnungen.push(r); }
-  else { const i = S.rechnungen.findIndex(x=>x.id===r.id); if (i>=0) S.rechnungen[i] = r; }
+  else { delete r.ungeprueft; delete r.leseHinweis; const i = S.rechnungen.findIndex(x=>x.id===r.id); if (i>=0) S.rechnungen[i] = r; }
   if (isNew) { UI.curInvFile = null; const e = EIN().find(x=>x.id===UI.curEin); if (e) { e.typ = 'rechnung'; e.status = 'erledigt'; e.ref = r.id; } UI.curEin = null; } save(); render(); openPruefung(r); toast(isNew ? 'Rechnung gespeichert.' : 'Gespeichert.');
 }
 
@@ -1637,7 +1694,7 @@ function vEinstellungen(){
      <p class="note">${en?'Bank logins and account transactions are never stored in the app.':'Bank-Zugangsdaten und Kontoumsätze werden nie in der App gespeichert.'}</p></div>`;
 }
 
-function openReAny(id){ const r = S.rechnungen.find(x=>x.id===id); if (!r) return; if (r.quelle==='pdf') { UI.eDraft = JSON.parse(JSON.stringify(r)); return openPruefung(UI.eDraft); } return openRechnung(id); }
+function openReAny(id){ const r = S.rechnungen.find(x=>x.id===id); if (!r) return; if (r.quelle==='pdf') { UI.eDraft = JSON.parse(JSON.stringify(r)); return openPruefung(UI.eDraft, r.ungeprueft ? (r.leseHinweis||'') : ''); } return openRechnung(id); }
 
 
 /* ---------- Vorlage aus eigenen Rechnungen lernen ---------- */
@@ -1929,8 +1986,8 @@ function sbApply(b, t){ if (!t) return; if (!b.kategorie) b.kategorie = t.katego
 function sbTasks(T){
   for (const t of SB()) { if (t.aktiv === false) continue;
     for (const o of sbDue(t)) { const x = sbState(t, o);
-      if (x.st === 'offen') T.push({k:'STANDARD',c: daysBetween(o.due, today()) > 10 ? 'c-r' : 'c-y', id:t.id+o.key, t:`${t.name} · ${o.label}`, s:`Fällig am ${dDE(o.due)}, ${eur(sbGross(t))}. Noch kein Beleg.`, std:{ tid:t.id, key:o.key }});
-      if (x.st === 'beleg' && Math.abs(bGross(x.b) - sbGross(t)) > 0.01 && !S.dismissed['sbd'+x.b.id]) T.push({k:'PRÜFEN',c:'c-y',id:x.b.id,t:`${t.name} · ${o.label}`,s:`Beleg über ${eur(bGross(x.b))}, vorgesehen sind ${eur(sbGross(t))}.`,go:()=>openBeleg(x.b.id),dismiss:'sbd'+x.b.id}); } }
+      if (x.st === 'offen') T.push({area:'belege',k:'STANDARD',c: daysBetween(o.due, today()) > 10 ? 'c-r' : 'c-y', id:t.id+o.key, t:`${t.name} · ${o.label}`, s:`Fällig am ${dDE(o.due)}, ${eur(sbGross(t))}. Noch kein Beleg.`, std:{ tid:t.id, key:o.key }});
+      if (x.st === 'beleg' && Math.abs(bGross(x.b) - sbGross(t)) > 0.01 && !S.dismissed['sbd'+x.b.id]) T.push({area:'belege',k:'PRÜFEN',c:'c-y',id:x.b.id,t:`${t.name} · ${o.label}`,s:`Beleg über ${eur(bGross(x.b))}, vorgesehen sind ${eur(sbGross(t))}.`,go:()=>openBeleg(x.b.id),dismiss:'sbd'+x.b.id}); } }
 }
 function sbRow(t){ const due = sbDue(t); const open = due.filter(o => sbState(t,o).st === 'offen').length; const next = due.find(o=>o.future);
   return `<button type="button" class="item" data-sb="${t.id}"><span class="t"><b>${esc(t.name)}</b><small>${RHY.find(r=>r[0]===t.rhythmus)?.[1]||''} zum ${+t.tag||1}. · ${esc(t.kategorie||'')}${next?` · nächste am ${dDE(next.due)}`:''}</small></span>${t.aktiv===false?'<span class="chip c-n">pausiert</span>':open?`<span class="chip c-y">● ${open} offen</span>`:'<span class="chip c-g">✓ aktuell</span>'}<span class="amt">${eur(sbGross(t))}</span></button>`; }
@@ -2029,15 +2086,16 @@ async function restoreFrom(j, pw){
 /* ---------- Rendering ---------- */
 function render(){
   if (LESER) { document.body.classList.add('leser'); $('#view').innerHTML = vLeser(); return; }
-  const route = (location.hash.slice(1) || 'uebersicht'); const r = NAV.some(n=>n[0]===route) ? route : 'uebersicht';
+  let route = (location.hash.slice(1) || 'uebersicht'); if (route === 'vorrat') route = 'belege'; if (route === 'mailbox') route = 'eingang'; const r = NAV.some(n=>n[0]===route) ? route : 'uebersicht';
+  if (r === 'eingang') dirLoad().then(() => { if (DIRH && location.hash === '#eingang' && !UI._dirShown) { UI._dirShown = true; render(); } });
   if (r !== 'rechnungen') UI.rsel = null; if (r !== 'belege') UI.sel = null;
-  const nT = tasks().length;
-  $('#sideLinks').innerHTML = NAV.map(([k,l,d])=>`<a href="#${k}"${k===r?' aria-current="page"':''}>${ico(d)}<span>${tr(l)}</span>${k==='vorrat'&&nT?`<span class="badge">${nT}</span>`:''}</a>`).join('');
-  const nv = k => NAV.find(n=>n[0]===k); const tb = [nv('uebersicht'),nv('belege'),null,nv('vorrat'),nv('ust')];
-  $('#tabbar').innerHTML = tb.map(n=> n ? `<a href="#${n[0]}"${n[0]===r?' aria-current="page"':''}>${ico(n[2],22)}<span>${n[0]==='uebersicht'?tr('Start'):tr(n[1]).split(' ')[0]}</span>${n[0]==='vorrat'&&nT?`<span class="badge">${nT}</span>`:''}</a>` : `<a class="fab" href="#eingang" aria-label="Hochladen und scannen"${r==='eingang'?' aria-current="page"':''}>${ico(CAM,26)}</a>`).join('');
+  const TT = tasks(); const badge = k => k==='belege' ? TT.filter(t=>t.area==='belege').length : k==='rechnungen' ? TT.filter(t=>t.area==='rechnungen').length : k==='eingang' ? EIN().filter(e=>e.status==='offen').length : 0;
+  $('#sideLinks').innerHTML = NAV.map(([k,l,d])=>`<a href="#${k}"${k===r?' aria-current="page"':''}>${ico(d)}<span>${tr(l)}</span>${badge(k)?`<span class="badge">${badge(k)}</span>`:''}</a>`).join('');
+  const nv = k => NAV.find(n=>n[0]===k); const tb = [nv('uebersicht'),nv('belege'),null,nv('rechnungen'),nv('ust')];
+  $('#tabbar').innerHTML = tb.map(n=> n ? `<a href="#${n[0]}"${n[0]===r?' aria-current="page"':''}>${ico(n[2],22)}<span>${n[0]==='uebersicht'?tr('Start'):tr(n[1]).split(' ')[0]}</span>${badge(n[0])?`<span class="badge">${badge(n[0])}</span>`:''}</a>` : `<a class="fab" href="#eingang" aria-label="Hochladen und scannen"${r==='eingang'?' aria-current="page"':''}>${ico(CAM,26)}</a>`).join('');
   $('#brandFirm').textContent = (P().firma || curT().name || 'Prototyp') + (curT().test ? ' · Testdaten' : '');
   $('#saveState').textContent = storeOk ? (S.lastBackup ? `Gesichert am ${dDE(S.lastBackup)}` : 'Lokal gespeichert, noch keine Sicherung') : 'Speicher nicht verfügbar';
-  const views = { uebersicht:vUebersicht, vorrat:vVorrat, belege:vBelege, eingang:vEingang, rechnungen:vRechnungen, kunden:vKunden, ust:vUst, export:vExport, stammdaten:vStammdaten, einstellungen:vEinstellungen };
+  const views = { uebersicht:vUebersicht, belege:vBelege, eingang:vEingang, rechnungen:vRechnungen, kunden:vKunden, ust:vUst, export:vExport, stammdaten:vStammdaten, einstellungen:vEinstellungen };
   let html = views[r]();
   if (!storeOk) html = `<div class="warn">Dieser Browser erlaubt hier keinen dauerhaften Speicher. Deine Eingaben gehen beim Schließen verloren. Lade vorher unter „Export &amp; Sicherung“ eine Sicherung herunter.</div>` + html;
   $('#view').innerHTML = html;
@@ -2066,14 +2124,14 @@ document.addEventListener('click', async e => {
   if (ds.eacc) { const r = readEdit(eCur()); const a = (r.akzeptiert ||= {}); if (a[ds.eacc]) delete a[ds.eacc]; else a[ds.eacc] = today(); const sy = dlg.scrollTop; if (r.id) { const i = S.rechnungen.findIndex(x=>x.id===r.id); if (i >= 0) S.rechnungen[i].akzeptiert = { ...a }; save(); } openPruefung(r); dlg.scrollTop = sy; return; }
   if (ds.einview) return einView(ds.einview);
   if (ds.zoom) { t.classList.toggle('big'); return; }
-  if (ds.ein) { if (t.closest('[data-big]')) closeDlg(); const [id, what] = ds.ein.split('|'); const e = EIN().find(x=>x.id===id); if (!e) return; const f = await einFile(e);
-    if (!f) return toast('Die Datei ist nicht mehr gespeichert. Bitte neu hochladen.');
-    if (what === 'beleg') { e.why = 'von dir als Beleg markiert'; await einBeleg(e, f); render(); return; }
-    if (what === 'zurechnung') { const b = S.belege.find(x=>x.id===e.ref); if (b) { S.belege = S.belege.filter(x=>x!==b); await delImg(b.id); } e.typ = 'rechnung'; e.status = 'offen'; e.ref = ''; e.why = 'von dir als Rechnung markiert'; save(); render(); }
-    else if (e.typ === 'unklar') { e.typ = 'rechnung'; e.why = 'von dir als Rechnung markiert'; save(); render(); }
-    UI.curInvFile = f; UI.curEin = e.id; return handleInvoicePdf(f); }
+  if (ds.eindel) { const e = EIN().find(x=>x.id===ds.eindel); if (!e) return; if (t.closest('[data-big]')) closeDlg(); einDel(e); save(); render(); return toastAct(`„${e.name}“ gelöscht.`, 'Rückgängig', async () => { EIN().push(e); if (e._url) await putImg('in_'+e.id, e._url); save(); render(); }); }
+  if (ds.ein) { if (t.closest('[data-big]')) closeDlg(); const [id, what] = ds.ein.split('|'); const e = EIN().find(x=>x.id===id); if (!e) return;
+    if (what === 'zurechnung') { const b = S.belege.find(x=>x.id===e.ref); if (b) { S.belege = S.belege.filter(x=>x!==b); await delImg(b.id); } e.status = 'offen'; e.ref = ''; return einConfirm(e, 'rechnung'); }
+    if (what === 'zubeleg') { if (e.ref) await delRechnung(e.ref); e.status = 'offen'; e.ref = ''; await einConfirm(e, 'beleg'); return render(); }
+    await einConfirm(e, what); return render(); }
   if (ds.be) { if (lpFired) { lpFired = false; return; } if (UI.sel && e.target.closest('#bList')) { UI.sel.has(ds.be) ? UI.sel.delete(ds.be) : UI.sel.add(ds.be); return selRefresh(); } return openBeleg(ds.be); }
-  if (ds.task) { const T = tasks(); const x = T[+ds.task]; if (x && x.go) x.go(); return; }
+  if (ds.pcall) { UI['pc_'+ds.pcall] = true; return render(); }
+  if (ds.task) { const x = tasks().find(y => y.k + '|' + y.id === ds.task); if (x && x.go) x.go(); return; }
   if (ds.dismiss) { S.dismissed[ds.dismiss] = true; save(); return render(); }
   if (ds.vst) { const b = S.belege.find(x=>x.id===ds.vst); if (b) { if (document.getElementById('bform')) saveBelegForm(b.id); b.vorsteuer = b.vorsteuer === false; save(); render(); openBeleg(b.id); } return; }
   if (ds.bz) { const b = S.belege.find(x=>x.id===ds.bz); if (b) { if (ds.stay && document.getElementById('bform')) saveBelegForm(b.id); b.betrieblich = ds.v==='1'; save(); render(); if (ds.stay) openBeleg(b.id); } return; }
@@ -2112,6 +2170,12 @@ document.addEventListener('click', async e => {
       return toast(`${L.length} Beleg${L.length===1?'':'e'} warten aufs Auslesen. Tippe oben „Mit Claude auslesen“.${hint}`); }
     case 'mailcheck': return mailCheck(false);
     case 'mailreset': S.mailState = null; save(); return mailCheck(false);
+    case 'einall': { const L = EIN().filter(x=>x.status==='offen' && x.vorschlag && !x.busy); let n = 0; for (const e of L) { if (await einConfirm(e, e.vorschlag, true)) n++; } save(); render(); return toast(`${n} Vorschläge übernommen. Die Prüfung machst du jetzt unter Belege und Rechnungen.`); }
+    case 're2beleg': { const id = ds.id; const pb = await getImg('pdf_'+id); if (!pb) return toast('Das PDF fehlt auf diesem Gerät.'); const r0 = S.rechnungen.find(x=>x.id===id); const f = new File([unb64(pb)], r0?.pdfName || 'Beleg.pdf', { type:'application/pdf' });
+      const e = EIN().find(x=>x.typ==='rechnung' && x.ref===id); await delRechnung(id); closeDlg(); if (e) { e.status = 'offen'; e.ref = ''; await einConfirm(e, 'beleg'); } else await handlePhoto(f, 'upload'); save(); render(); return toast('Als Beleg übernommen.'); }
+    case 'dirpick': return dirScan(true);
+    case 'dirscan': return dirScan(false);
+    case 'dirinput': return $('#fDir').click();
     case 'einclear': for (const e of EIN().filter(x=>x.status!=='offen')) einDel(e); save(); return render();
     case 'seloff': UI.sel = null; return selRefresh();
     case 'selall': { const L = selList(); if (L.every(b=>UI.sel.has(b.id))) UI.sel.clear(); else L.forEach(b=>UI.sel.add(b.id)); return selRefresh(); }
@@ -2276,22 +2340,24 @@ async function expandMails(fs){ const out = []; let mails = 0, empty = 0, dup = 
 async function handleUploads(fs){
   if (fs.some(isEml)) { fs = await expandMails(fs); save(); }
   if (!fs.length) return;
-  if (fs.length > 1 || fs.some(f => /pdf/i.test(f.type) || /\.pdf$/i.test(f.name))) openDlg(`<header><h2>Dateien werden sortiert</h2></header><p><span class="spin"></span> Eigene Rechnung oder fremder Beleg? Die App prüft das auf dem Gerät anhand deiner Steuernummer und USt-IdNr.</p>`);
-  const cls = []; for (const f of fs) { const c = UI.pendingStd ? { kind:'beleg', why:'Standardbeleg' } : await classifyFile(f); let e = null;
-    if (!UI.pendingStd) { e = einAdd({ name:f.name||'Datei', mime:f.type, pdf:isPdf(f), typ:c.kind, why:c.why, mail: f._mail || null, status: c.kind==='beleg' ? 'erledigt' : 'offen' });
-      try { await putImg('in_'+e.id, await fileToUrl(f)); e.hasFile = true; } catch(_){} }
-    cls.push({ f, c, e }); }
-  save(); if (!UI.pendingStd && location.hash !== '#eingang') location.hash = '#eingang';
-  const re = cls.filter(x => x.c.kind === 'rechnung'), be = cls.filter(x => x.c.kind === 'beleg'), un = cls.filter(x => x.c.kind === 'unklar');
-  if (fs.length > 1) toast(`${fs.length} Dateien: ${be.length} Beleg(e), ${re.length} eigene Rechnung(en)${un.length ? `, ${un.length} zu klären` : ''}.`);
-  else if (un.length) toast('Nicht sicher erkannt. Bitte sag, ob es eine Rechnung oder ein Beleg ist.');
-  for (const x of be) { if (x.e) await einBeleg(x.e, x.f); else await handlePhoto(x.f, 'upload'); }
-  RQ.push(...re.map(x => ({ f:x.f, eid:x.e?.id })));
-  render();
-  if (re.length) { if (be.length && !ST().sammel) await new Promise(r => setTimeout(r, 300)); nextInvoice(); } else if (dlg.open && !be.length) closeDlg();
+  if (UI.pendingStd) { for (const f of fs) await handlePhoto(f, 'upload'); return; } // Beleg für einen Standardbeleg: direkt
+  const many = fs.length > 1; if (many || fs.some(isPdf)) openDlg(`<header><h2>Dateien werden vorsortiert</h2></header><p><span class="spin"></span> Rechnung oder Beleg? Die App macht auf dem Gerät einen Vorschlag, du bestätigst ihn unter „Zu klären“.</p>`);
+  let n = { rechnung:0, beleg:0, unklar:0 };
+  for (const f of fs) { const c = await classifyFile(f); n[c.kind]++;
+    const e = einAdd({ name:f.name||'Datei', mime:f.type, pdf:isPdf(f), typ: c.kind, vorschlag: c.kind==='unklar' ? '' : c.kind, why:c.why, mail: f._mail || null, status:'offen' });
+    try { await putImg('in_'+e.id, await fileToUrl(f)); e.hasFile = true; } catch(_){} }
+  save(); closeDlg(); if (location.hash !== '#eingang') location.hash = '#eingang'; else render();
+  toast(`${fs.length} Datei${many?'en':''} unter „Zu klären“: ${[n.beleg && `${n.beleg} vermutlich Beleg`, n.rechnung && `${n.rechnung} vermutlich Rechnung`, n.unklar && `${n.unklar} unklar`].filter(Boolean).join(', ')}.`);
 }
-function nextInvoice(){ const q = RQ.shift(); if (!q) return; UI.curInvFile = q.f; UI.curEin = q.eid || null; handleInvoicePdf(q.f); }
+function nextInvoice(){}
+// Bestätigen: Beleg anlegen (wird gelesen) oder Rechnung anlegen (wird gelesen und geprüft, ohne Dialog)
+async function einConfirm(e, what, quiet){ const f = await einFile(e); if (!f) { if (!quiet) toast('Die Datei ist nicht mehr gespeichert. Bitte neu hochladen.'); return false; }
+  if (e.vorschlag !== what) e.why = `von dir als ${what==='beleg'?'Beleg':'Rechnung'} eingeordnet`;
+  if (what === 'beleg') { await einBeleg(e, f); if (!quiet) toast('Beleg angelegt. Er wird im Hintergrund gelesen und erscheint unter Belege.'); return true; }
+  e.busy = true; render(); try { const r = await invoiceCreate(f); e.typ = 'rechnung'; e.status = 'erledigt'; e.ref = r.id; if (!quiet) toastAct(`Rechnung ${r.nummer || 'ohne Nummer'} angelegt.`, 'Prüfen', () => openReAny(r.id)); }
+  catch(err){ if (!quiet) toast('Rechnung konnte nicht angelegt werden: ' + (err.message || err)); } finally { delete e.busy; save(); render(); } return true; }
 $('#fPaket').addEventListener('change', async e => { const f = e.target.files[0]; e.target.value=''; if (f) await paketRead(f); });
+$('#fDir').addEventListener('change', async e => { const fs = [...e.target.files]; e.target.value=''; if (!fs.length) return; const name = (fs[0].webkitRelativePath||'').split('/')[0] || 'Ordner'; await dirImport(fs, name); });
 $('#fUp').addEventListener('change', async e => { const fs = [...e.target.files]; e.target.value=''; await handleUploads(fs); });
 let restoreJson = null;
 $('#fRestore').addEventListener('change', async e => {

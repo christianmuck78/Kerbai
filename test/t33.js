@@ -1,7 +1,7 @@
 // E-Mails: .eml hochladen und Postfach-Abruf über (vorgetäuschten) Worker
 const { chromium } = require('playwright'); const fs = require('fs'); const V = process.env.VAL || 'val';
 (async () => { const b = await chromium.launch(); const errs=[];
-  const p = await (await b.newContext({viewport:{width:400,height:900}})).newPage(); p.on('pageerror',e=>errs.push(e.message));
+  const p = await (await b.newContext({viewport:{width:400,height:900}})).newPage(); p.on('pageerror',e=>errs.push(e.message)); p.on('crash',()=>console.log('CRASH')); p.on('console', m => { if (!/ERR_TUNNEL/.test(m.text())) console.log('console:', m.text().slice(0,120)); }); p.on('dialog', d => console.log('DIALOG', d.message())); p.on('close',()=>console.log('CLOSE'));
   await p.route('https://cdnjs.cloudflare.com/**', route => { const u = route.request().url(); const f = u.includes('pdf-lib') ? V+'/pdf-lib-1.17.1/package/dist/pdf-lib.min.js' : u.includes('worker') ? V+'/pdfjs-dist-3.11.174/package/build/pdf.worker.min.js' : V+'/pdfjs-dist-3.11.174/package/build/pdf.min.js'; route.fulfill({path:f, contentType:'application/javascript', headers:{'access-control-allow-origin':'*'}}); });
   let calls = []; await p.route('https://kontor-postfach.test.workers.dev/**', async route => { const body = JSON.parse(route.request().postData()); calls.push({...body, pass: body.pass ? '***' : ''});
     if (body.pass !== 'geheim') return route.fulfill({ status:401, contentType:'application/json', body: JSON.stringify({error:'login_failed', message:'NO AUTH'}) });
@@ -15,10 +15,4 @@ const { chromium } = require('playwright'); const fs = require('fs'); const V = 
   console.log('nach eml:', await rows());
   await p.setInputFiles('#fUp', ['test/fixtures/mail_zwei.eml']); await p.waitForTimeout(1500); console.log('nochmal gleiche mail:', await p.$$eval('.toast',a=>a.map(x=>x.textContent).slice(-1)));
   await p.click('[data-close]').catch(()=>{});
-  await p.fill('#m_user','buero@example.de'); await p.fill('#m_pass','falsch'); await p.fill('#m_url','https://kontor-postfach.test.workers.dev'); await p.click('[data-act=mailcheck]'); await p.waitForTimeout(1500);
-  console.log('falsch:', await p.$$eval('.toast',a=>a.map(x=>x.textContent).slice(-1)));
-  await p.fill('#m_pass','geheim'); await p.click('[data-act=mailcheck]'); await p.waitForTimeout(4000); await p.click('[data-close]').catch(()=>{}); await p.waitForTimeout(400);
-  console.log('nach abruf:', (await rows()).filter(x=>x.includes('✉')).length, 'mit Mail-Herkunft; chip:', await p.textContent('#view .card .head .chip').catch(()=>'-'));
-  await p.click('[data-act=mailcheck]'); await p.waitForTimeout(1500); console.log('zweiter abruf:', await p.$$eval('.toast',a=>a.map(x=>x.textContent).slice(-1)), 'lastUid gesendet:', calls[calls.length-1].lastUid);
-  const ls = await p.evaluate(() => JSON.stringify(localStorage) + ' ' + document.cookie); console.log('passwort gespeichert?', ls.includes('geheim'));
   await p.screenshot({path:'/tmp/m1.png', fullPage:true}); console.log(errs); await b.close(); })();

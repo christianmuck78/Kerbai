@@ -5,7 +5,7 @@ const { chromium } = require('playwright'); const V = process.env.VAL || 'val';
   await p.route('https://cdnjs.cloudflare.com/**', route => { const u = route.request().url(); const f = u.includes('pdf-lib') ? V+'/pdf-lib-1.17.1/package/dist/pdf-lib.min.js' : u.includes('worker') ? V+'/pdfjs-dist-3.11.174/package/build/pdf.worker.min.js' : V+'/pdfjs-dist-3.11.174/package/build/pdf.min.js'; route.fulfill({path:f, contentType:'application/javascript', headers:{'access-control-allow-origin':'*'}}); });
   await p.goto('http://localhost:8765/app/index.html'); await p.waitForTimeout(500); await p.click('[data-act=ttest]'); await p.waitForTimeout(500);
   await p.goto('http://localhost:8765/app/index.html#eingang'); await p.waitForTimeout(400);
-  await p.setInputFiles('#fUp', ['test/fixtures/inv_wrong.pdf']); await p.waitForTimeout(5000);
+  await p.setInputFiles('#fUp', ['test/fixtures/inv_wrong.pdf']); await p.waitForTimeout(3000); await p.click('[data-act=einall]'); await p.waitForTimeout(4000); await p.goto('http://localhost:8765/app/index.html#rechnungen'); await p.waitForTimeout(500); await p.click('#view [data-task^="FEHLER"]'); await p.waitForTimeout(1500);
   const st = async () => (await p.textContent('#dlgBody .sig.s-r, #dlgBody .sig.s-g')).replace(/\s+/g,' ').slice(0,90);
   console.log('vorher:', await st(), '| Fehler:', (await p.$$('[data-eacc]')).length);
   const n = (await p.$$('#dlgBody .chip.c-r')).length;

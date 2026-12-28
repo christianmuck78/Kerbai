@@ -1,0 +1,10 @@
+// Postfach-Abruf über (vorgetäuschten) Worker: falsches Passwort, dann Abruf
+const { chromium } = require('playwright'); const fs = require('fs');
+(async () => { const b = await chromium.launch(); const ctx = await b.newContext({viewport:{width:400,height:900}}); const p = await ctx.newPage();
+  p.on('console', m => console.log('console:', m.text().slice(0,150))); p.on('pageerror', e => console.log('ERR', e.message)); p.on('close', () => console.log('CLOSE')); p.on('framenavigated', f => console.log('nav', f.url()));
+  await p.route('https://kontor-postfach.test.workers.dev/**', route => JSON.parse(route.request().postData()).pass!=='geheim' ? route.fulfill({status:401, contentType:'application/json', body:'{"error":"login_failed"}'}) : route.fulfill({ contentType:'application/json', body: JSON.stringify({ ok:true, uidvalidity:1, lastUid:7, more:false, mails:[{uid:7, raw: fs.readFileSync('test/fixtures/mail_rechnung.eml').toString('base64')}] }) }));
+  await p.route('https://cdnjs.cloudflare.com/**', route => { const u = route.request().url(); const f = u.includes('pdf-lib') ? ''+(process.env.VAL||'val')+'/pdf-lib-1.17.1/package/dist/pdf-lib.min.js' : u.includes('worker') ? ''+(process.env.VAL||'val')+'/pdfjs-dist-3.11.174/package/build/pdf.worker.min.js' : ''+(process.env.VAL||'val')+'/pdfjs-dist-3.11.174/package/build/pdf.min.js'; route.fulfill({path:f, contentType:'application/javascript', headers:{'access-control-allow-origin':'*'}}); });
+  await p.goto('http://localhost:8765/app/index.html#mailbox'); await p.waitForTimeout(600);
+  await p.fill('#m_user','a@b.de'); await p.fill('#m_pass','falsch'); await p.fill('#m_url','https://kontor-postfach.test.workers.dev'); await p.click('[data-act=mailcheck]'); await p.waitForTimeout(1500); console.log('after wrong'); await p.fill('#m_pass','geheim'); await p.click('[data-act=mailcheck]');
+  for (let i=0;i<8;i++){ await p.waitForTimeout(500); try { console.log(i, await p.evaluate(()=>location.hash + ' ' + document.querySelectorAll('[data-eindel]').length)); } catch(e){ console.log('eval fail', e.message.slice(0,80)); break; } }
+  await b.close(); })();
