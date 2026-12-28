@@ -205,7 +205,7 @@ async function load(){
   catch(e){ storeOk = false; }
 }
 let saveTimer;
-async function saveNow(){ clearTimeout(saveTimer); if(!storeOk) return; try{ await tx('kv','readwrite',s=>s.put(JSON.parse(JSON.stringify(S)),'state:'+TEN.current)); await tx('kv','readwrite',s=>s.put(JSON.parse(JSON.stringify(TEN)),'tenants')); }catch(e){ storeOk=false; render(); } }
+async function saveNow(){ clearTimeout(saveTimer); try { if (S && TEN) dupSweep(); } catch(_){} if(!storeOk) return; try{ await tx('kv','readwrite',s=>s.put(JSON.parse(JSON.stringify(S)),'state:'+TEN.current)); await tx('kv','readwrite',s=>s.put(JSON.parse(JSON.stringify(TEN)),'tenants')); }catch(e){ storeOk=false; render(); } }
 function save(){ clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 150); }
 async function switchTenant(id){ await saveNow(); for (const k in IMG) delete IMG[k]; TEN.current = id; let v = null; if (storeOk) try { v = await tx('kv','readonly',s=>s.get('state:'+id)); } catch(e){}
   S = Object.assign(freshState(), v || {}); UI.eDraft = null; UI.wDraft = null; await saveNow(); applySettings(); render(); }
@@ -685,6 +685,7 @@ function vEingang(){
        <p class="note" style="margin:0">Sag nur, ob es eine Rechnung oder ein Beleg ist. Der Vorschlag der App ist schon markiert. Alles Weitere prüfst du danach unter Belege und Rechnungen.</p>
        <div class="actions" style="align-items:center"><div class="seg" role="group" aria-label="Filter" style="flex-wrap:wrap">${segs}</div><button class="btn ghost sm" data-act="einneu" ${UI.einNeu?'disabled':''}>${UI.einNeu ? '<span class="spin" style="width:14px;height:14px"></span> Erkennt neu …' : 'Neu erkennen'}</button></div>
        <div class="list">${F.map(einRow).join('') || '<p class="empty">Nichts in diesem Filter.</p>'}</div></div>`; })() : '')
+   + (DUP().length ? `<div class="card" style="padding:10px 14px">${dupLink()}</div>` : '')
    + `<div class="card"><h2>Quellen</h2><div class="srcs">
       ${(d => src('M7 3l5 3.2L7 9.4 2 6.2zM17 3l5 3.2-5 3.2-5-3.2zM2 12.6l5-3.2 5 3.2-5 3.2zM12 12.6l5-3.2 5 3.2-5 3.2zM7 17l5-3.2 5 3.2-5 3.2z', 'Dropbox', d.info, d.acts))(dbxSource())}
       ${src('M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z', 'Ordner auf diesem Gerät', folderInfo(), folderActs())}
@@ -834,7 +835,7 @@ async function einView(id){ const e = EIN().find(x=>x.id===id); if (!e) return;
   const u = await einBig(e).catch(()=>''); const el = $('#einBig'); if (el) el.innerHTML = u ? `<button type="button" class="zoomimg" data-zoom="1" aria-label="Groß anzeigen"><img src="${u}" alt="Vorschau"></button>` : '<p class="note">Keine Vorschau vorhanden.</p>'; }
 function einAdd(o){ const e = { id:uid(), at:today(), ts:Date.now(), status:'erledigt', ...o }; EIN().push(e); if (EIN().length > 200) { const old = EIN().filter(x=>x.status!=='offen').sort((a,b)=>(a.ts||0)-(b.ts||0))[0]; if (old) einDel(old); } return e; }
 function einDel(e){ S.eingang = EIN().filter(x=>x!==e); getImg('in_'+e.id).then(u => { if (u) Object.defineProperty(e, '_url', { value:u, enumerable:false, configurable:true }); delImg('in_'+e.id).catch(()=>{}); }); delImg('inth_'+e.id).catch(()=>{}); }
-async function einBeleg(e, f){ const n = S.belege.length; await handlePhoto(f, 'upload'); const b = S.belege.length > n ? S.belege[S.belege.length-1] : null; e.typ = 'beleg'; e.status = 'erledigt'; e.ref = b ? b.id : ''; save(); }
+async function einBeleg(e, f){ const n = S.belege.length; await handlePhoto(f, 'upload'); const b = S.belege.length > n ? S.belege[S.belege.length-1] : null; if (b && e.hash) b.fhash = e.hash; e.typ = 'beleg'; e.status = 'erledigt'; e.ref = b ? b.id : ''; save(); }
 const TRANK = ['FEHLER','PRÜFEN','NEU SCANNEN','BESTÄTIGEN','NACHTRAGEN','STANDARD','ZAHLUNG','E-RECHNUNG'];
 function pruefCard(area, title){ const T = tasks().filter(t=>t.area===area).sort((a,b)=>TRANK.indexOf(a.k)-TRANK.indexOf(b.k)); if (!T.length) return '';
   const open = UI['pc_'+area] || T.length <= 5, list = open ? T : T.slice(0,5);
@@ -843,7 +844,7 @@ function vBelege(){
   const f = UI.belegFilter.toLowerCase();
   const list = S.belege.filter(b => !f || [b.haendler,b.kategorie,b.datum].join(' ').toLowerCase().includes(f)).sort((a,b)=>(b.datum||'').localeCompare(a.datum||''));
   return header(`${S.belege.length} Belege`, 'Belege', `<a class="btn" href="#eingang">${ico(CAM)}Scannen oder hochladen</a><button class="btn ghost" data-act="new">Ohne Bild erfassen</button>${window.claude ? '<button class="btn ghost" data-act="paketread">Paket von GitHub auslesen</button>' : ''}`)
-   + waitBox() + pruefCard('belege', 'Belege zu prüfen') + `<div class="card"><div class="head"><h2>Standardbelege · ${SB().length}</h2><button class="btn sec sm" data-act="newsb">+ Standardbeleg</button></div>
+   + waitBox() + (DUP().length ? `<div class="card" style="padding:10px 14px">${dupLink()}</div>` : '') + pruefCard('belege', 'Belege zu prüfen') + `<div class="card"><div class="head"><h2>Standardbelege · ${SB().length}</h2><button class="btn sec sm" data-act="newsb">+ Standardbeleg</button></div>
         <p class="note">Wiederkehrende Kosten wie Miete, Telefon oder Software-Abos. Die App erinnert, wenn der Beleg des Monats fehlt, ordnet neue Belege automatisch zu und vergleicht den Betrag. Fehlt ein Beleg, lädst du ihn hoch oder buchst ohne Beleg.</p>
         <div class="list">${SB().map(sbRow).join('') || '<p class="empty">Noch keine Standardbelege. Leg einen an, oder öffne einen Beleg und tippe „Als Standardbeleg merken“.</p>'}</div></div>
       <div class="card"><label>Suchen<input id="bSearch" type="search" value="${esc(UI.belegFilter)}" placeholder="Händler, Kategorie oder Datum"></label>
@@ -1111,6 +1112,60 @@ async function extract(b, nocache, quiet){
   if (!dlg.open) openBeleg(b.id); else toastAct(done, 'Ansehen', () => openBeleg(b.id));
 }
 const READING = new Set();
+/* Dubletten: 1:1 identische Dokumente automatisch aussortieren. Sie zählen nirgends mit und lassen sich zurückholen oder löschen. */
+const DUP = () => (S.dubletten ||= []);
+async function bytesHash(buf){ try { const h = await crypto.subtle.digest('SHA-256', buf); return [...new Uint8Array(h)].slice(0,16).map(x=>x.toString(16).padStart(2,'0')).join(''); } catch(_){ return ''; } }
+const fileHash = async f => bytesHash(await f.arrayBuffer());
+const urlHash = async u => { try { return bytesHash(await (await fetch(u)).arrayBuffer()); } catch(_){ return ''; } };
+const dupLabelB = b => `${b.haendler||'Beleg ohne Namen'}${b.datum?', '+dDE(b.datum):''}${bGross(b)?', '+eur(bGross(b)):''}`;
+const dupLabelR = r => `${r.nummer||'Rechnung ohne Nummer'}${r.kunde?' an '+r.kunde:''}${r.datum?', '+dDE(r.datum):''}`;
+// gleiche Datei schon da? (Zu klären, Belege, Rechnungen)
+function dupFind(h){ if (!h) return null;
+  const e = EIN().find(x => x.hash === h); if (e) { const b = e.typ==='beleg' && e.ref && S.belege.find(x=>x.id===e.ref), re = e.typ==='rechnung' && e.ref && S.rechnungen.find(x=>x.id===e.ref);
+    if (b) return { typ:'beleg', id:b.id, label:dupLabelB(b) }; if (re) return { typ:'rechnung', id:re.id, label:dupLabelR(re) }; if (e.status==='offen') return { typ:'ein', id:e.id, label:`${e.name} (unter „Zu klären“)` }; }
+  const b = S.belege.find(x => x.fhash === h); if (b) return { typ:'beleg', id:b.id, label:dupLabelB(b) };
+  const re = S.rechnungen.find(x => x.fhash === h); if (re) return { typ:'rechnung', id:re.id, label:dupLabelR(re) };
+  return null; }
+// alle Angaben identisch (mit Belegnummer bzw. Rechnungsnummer), oder gleiche Datei
+const posSig = x => positions(x).map(p => (+p.satz||0) + ':' + num(p.brutto).toFixed(2)).sort().join(',');
+const bSig = b => { const nr = normNr(b.belegnr), h = String(b.haendler||'').toLowerCase().replace(/[^a-zäöüß0-9]/g,''); return nr.length >= 3 && h && b.datum && bGross(b) ? [h, b.datum, nr, posSig(b)].join('|') : ''; };
+const rSig = r => { const nr = normNr(r.nummer); return nr.length >= 3 && r.datum ? [nr, flat(r.kunde), r.datum, rNet(r).toFixed(2), rTax(r).toFixed(2)].join('|') : ''; };
+let DUPMOVED = 0;
+function dupSweep(){ let n = 0;
+  const run = (list, kind, sig, geprueft, label) => { const keep = {}, out = new Set();
+    const ord = list.slice().sort((a,b) => (geprueft(b) - geprueft(a)) || String(a.created||'').localeCompare(String(b.created||'')));
+    for (const x of ord) { if ((kind==='beleg' && READING.has(x.id)) || S.dismissed['dupx'+x.id]) continue;
+      for (const [k, why] of [[x.fhash && 'f:'+x.fhash, 'gleiche Datei'], [sig(x) && 's:'+sig(x), 'alle Angaben identisch']]) { if (!k) continue;
+        const o = keep[k]; if (o && o !== x) { DUP().push({ id:x.id, kind, item:x, of:{ typ:kind, id:o.id, label:label(o) }, why, at:today() }); out.add(x); n++; break; } }
+      if (!out.has(x)) { if (x.fhash) keep['f:'+x.fhash] ||= x; const g = sig(x); if (g) keep['s:'+g] ||= x; } }
+    return out; };
+  const ob = run(S.belege, 'beleg', bSig, b => b.betrieblich != null ? 1 : 0, dupLabelB); if (ob.size) S.belege = S.belege.filter(x => !ob.has(x));
+  const orr = run(S.rechnungen, 'rechnung', rSig, r => r.ungeprueft ? 0 : 1, dupLabelR); if (orr.size) S.rechnungen = S.rechnungen.filter(x => !orr.has(x));
+  if (n) { DUPMOVED += n; clearTimeout(dupSweep.t); dupSweep.t = setTimeout(() => { const k = DUPMOVED; DUPMOVED = 0; toastAct(`${k} Dublette${k===1?'':'n'} aussortiert. Sie zählen nicht mit.`, 'Ansehen', () => { location.hash = '#dubletten'; }); render(); }, 300); }
+  return n; }
+// einmalig: Hash für vorhandene Dateien unter „Zu klären“ nachtragen und doppelte Dateien dort aussortieren
+async function dupBackfill(){ let n = 0, ch = false; const seen = {};
+  for (const e of EIN().slice().sort((a,b)=>(a.ts||0)-(b.ts||0))) { if (!e.hash && e.hasFile) { const u = await getImg('in_'+e.id); if (u) { e.hash = await urlHash(u); ch = true; } }
+    if (!e.hash) continue; const o = seen[e.hash];
+    if (o && e.status === 'offen' && !S.dismissed['dupx'+e.id]) { S.eingang = EIN().filter(x=>x!==e); DUP().push({ id:e.id, kind:'datei', name:e.name, pdf:e.pdf, hash:e.hash, of:{ typ: o.status==='offen' ? 'ein' : o.typ, id: o.status==='offen' ? o.id : o.ref, label:o.name }, why:'gleiche Datei', at:today() }); n++; ch = true; }
+    else seen[e.hash] ||= e; }
+  for (const e of EIN()) if (e.hash && e.status !== 'offen' && e.ref) { const x = (e.typ==='beleg' ? S.belege : S.rechnungen).find(y=>y.id===e.ref); if (x && !x.fhash) { x.fhash = e.hash; ch = true; } }
+  if (ch) { dupSweep(); save(); } if (n) { toastAct(`${n} doppelte Datei${n===1?'':'en'} unter „Zu klären“ aussortiert.`, 'Ansehen', () => { location.hash = '#dubletten'; }); render(); } }
+async function dupRestore(id){ const d = DUP().find(x=>x.id===id); if (!d) return; S.dismissed['dupx'+id] = true; S.dubletten = DUP().filter(x=>x!==d);
+  if (d.kind === 'beleg') S.belege.push(d.item); else if (d.kind === 'rechnung') S.rechnungen.push(d.item);
+  else einAdd({ id:d.id, name:d.name, pdf:d.pdf, hash:d.hash, hasFile:true, typ:'unklar', vorschlag:'', why:'aus den Dubletten zurückgeholt', status:'offen' });
+  save(); render(); toast('Zurückgeholt.'); }
+async function dupDelete(ids){ const set = new Set(ids); for (const d of DUP().filter(x=>set.has(x.id))) for (const k of [d.id, 'orig_'+d.id, 'pdf_'+d.id, 'in_'+d.id, 'inth_'+d.id]) await delImg(k);
+  S.dubletten = DUP().filter(x=>!set.has(x.id)); save(); render(); }
+function dupLink(){ const n = DUP().length; return n ? `<a class="item" href="#dubletten" style="text-decoration:none"><span class="t"><b>${n} Dublette${n===1?'':'n'} aussortiert</b><small>Zählen nicht mit. Ansehen, zurückholen oder löschen.</small></span><span class="chip c-n">Dubletten</span></a>` : ''; }
+function vDubletten(){ const L = DUP().slice().reverse();
+  const row = d => { const it = d.item || {}, nm = d.kind==='beleg' ? dupLabelB(it) : d.kind==='rechnung' ? dupLabelR(it) : d.name;
+    const og = d.of && (d.of.typ==='beleg' ? `data-be="${d.of.id}"` : d.of.typ==='rechnung' ? `data-re="${d.of.id}"` : '');
+    return `<div class="item" style="cursor:default;flex-wrap:wrap">${d.kind==='beleg' ? `<img class="thumb" data-img="${d.id}" alt="">` : !d.pdf && d.kind==='datei' ? `<img class="thumb" data-img="in_${d.id}" alt="">` : '<span class="thumb"></span>'}<span class="t"><b>${esc(nm)}</b><small>${d.kind==='beleg'?'Beleg':d.kind==='rechnung'?'Rechnung':'Datei'} · ${esc(d.why)} · aussortiert am ${dDE(d.at)}<br>Behalten: ${esc(d.of?.label||'')}</small></span>
+      <span class="actions" style="gap:6px">${og ? `<button type="button" class="btn ghost sm" ${og}>Behaltenes ansehen</button>` : ''}<button type="button" class="btn sec sm" data-dupback="${d.id}">Zurückholen</button><button type="button" class="btn ghost sm" data-dupdel="${d.id}">Löschen</button></span></div>`; };
+  return header('Nicht berücksichtigt', 'Dubletten', L.length ? `<button class="btn" data-act="dupdelall">Alle löschen (${L.length})</button>` : '')
+    + `<div class="card"><p class="note" style="margin:0">Hier landen Dokumente, die 1:1 schon da sind: dieselbe Datei, oder alle Angaben identisch inklusive Beleg- bzw. Rechnungsnummer. Behalten wird das schon geprüfte oder ältere Exemplar. Nur ähnliche Belege, etwa gleicher Betrag am gleichen Tag ohne Belegnummer, bleiben als Hinweis unter Belege.</p>
+      <div class="list">${L.map(row).join('') || '<p class="empty">Keine Dubletten.</p>'}</div></div>`; }
 /* Doppelte Scans erkennen */
 const normNr = v => String(v||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
 const normH = v => String(v||'').toLowerCase().replace(/[^a-zäöüß0-9]/g,'').slice(0,5);
@@ -2231,7 +2286,7 @@ async function restoreFrom(j, pw){
 /* ---------- Rendering ---------- */
 function render(){
   if (LESER) { document.body.classList.add('leser'); $('#view').innerHTML = vLeser(); return; }
-  let route = (location.hash.slice(1) || 'uebersicht'); if (route === 'vorrat') route = 'belege'; if (route === 'mailbox') route = 'eingang'; const r = NAV.some(n=>n[0]===route) ? route : 'uebersicht';
+  let route = (location.hash.slice(1) || 'uebersicht'); if (route === 'vorrat') route = 'belege'; if (route === 'mailbox') route = 'eingang'; const r = NAV.some(n=>n[0]===route) || route === 'dubletten' ? route : 'uebersicht';
   if (r === 'eingang') dirLoad().then(() => { if (DIRS && DIRS.length && location.hash === '#eingang' && !UI._dirShown) { UI._dirShown = true; render(); } });
   if (r !== 'rechnungen') UI.rsel = null; if (r !== 'belege') UI.sel = null;
   const TT = tasks(); const badge = k => k==='belege' ? TT.filter(t=>t.area==='belege').length : k==='rechnungen' ? TT.filter(t=>t.area==='rechnungen').length : k==='eingang' ? EIN().filter(e=>e.status==='offen').length : 0;
@@ -2240,7 +2295,7 @@ function render(){
   $('#tabbar').innerHTML = tb.map(n=> n ? `<a href="#${n[0]}"${n[0]===r?' aria-current="page"':''}>${ico(n[2],22)}<span>${n[0]==='uebersicht'?tr('Start'):tr(n[1]).split(' ')[0]}</span>${badge(n[0])?`<span class="badge">${badge(n[0])}</span>`:''}</a>` : `<a class="fab" href="#eingang" aria-label="Hochladen und scannen"${r==='eingang'?' aria-current="page"':''}>${ico(CAM,26)}</a>`).join('');
   $('#brandFirm').textContent = (P().firma || curT().name || 'Prototyp') + (curT().test ? ' · Testdaten' : '');
   $('#saveState').textContent = storeOk ? (S.lastBackup ? `Gesichert am ${dDE(S.lastBackup)}` : 'Lokal gespeichert, noch keine Sicherung') : 'Speicher nicht verfügbar';
-  const views = { uebersicht:vUebersicht, belege:vBelege, eingang:vEingang, rechnungen:vRechnungen, kunden:vKunden, ust:vUst, export:vExport, stammdaten:vStammdaten, einstellungen:vEinstellungen };
+  const views = { uebersicht:vUebersicht, belege:vBelege, eingang:vEingang, dubletten:vDubletten, rechnungen:vRechnungen, kunden:vKunden, ust:vUst, export:vExport, stammdaten:vStammdaten, einstellungen:vEinstellungen };
   let html = views[r]();
   if (!storeOk) html = `<div class="warn">Dieser Browser erlaubt hier keinen dauerhaften Speicher. Deine Eingaben gehen beim Schließen verloren. Lade vorher unter „Export &amp; Sicherung“ eine Sicherung herunter.</div>` + html;
   $('#view').innerHTML = html;
@@ -2278,6 +2333,8 @@ document.addEventListener('click', async e => {
   if (ds.dbxgo !== undefined) return dbxPick(ds.dbxgo);
   if (ds.dbxadd) { const pth = ds.dbxadd; return openDlg(`<header><h2>„${esc(pth.split('/').pop())}“ anbinden</h2><button class="btn ghost" data-close>Abbrechen</button></header><p>Sollen die Dateien, die schon im Ordner liegen, auch übernommen werden?</p><div class="actions"><button class="btn" data-dbxadd2="${esc(pth)}|neu">Nur neue ab jetzt</button><button class="btn sec" data-dbxadd2="${esc(pth)}|alles">Auch vorhandene übernehmen</button></div>`); }
   if (ds.dbxadd2) { const [pth, w] = ds.dbxadd2.split('|'); return dbxAdd(pth, w === 'alles'); }
+  if (ds.dupback) return dupRestore(ds.dupback);
+  if (ds.dupdel) { await dupDelete([ds.dupdel]); return toast('Gelöscht.'); }
   if (ds.einf) { UI.einF = ds.einf; return render(); }
   if (ds.dirmode) return dirModeGo(ds.dirmode);
   if (ds.oldel !== undefined) { const x = OL().splice(+ds.oldel, 1)[0]; save(); render(); return toast(`„${x ? x.name : 'Ordner'}“ entfernt. Bereits übernommene Dateien bleiben.`); }
@@ -2325,6 +2382,8 @@ document.addEventListener('click', async e => {
     case 'mailcheck': return mailCheck(false);
     case 'mailreset': S.mailState = null; save(); return mailCheck(false);
     case 'einneu': return einReclass();
+    case 'dupdelall': return openDlg(`<header><h2>Alle Dubletten löschen?</h2><button class="btn ghost" data-close>Abbrechen</button></header><p>${DUP().length} Dokumente werden endgültig gelöscht. Die behaltenen Exemplare bleiben.</p><div class="actions"><button class="btn" data-act="dupdelall2">Endgültig löschen</button></div>`);
+    case 'dupdelall2': { const k = DUP().length; await dupDelete(DUP().map(d=>d.id)); closeDlg(); return toast(`${k} Dubletten gelöscht.`); }
     case 'einall': { const L = einFilt(EIN().filter(x=>x.status==='offen' && x.vorschlag && !x.busy)); let n = 0; for (const e of L) { if (await einConfirm(e, e.vorschlag, true)) n++; } save(); render(); return toast(`${n} Vorschläge übernommen. Die Prüfung machst du jetzt unter Belege und Rechnungen.`); }
     case 're2beleg': { const id = ds.id; const pb = await getImg('pdf_'+id); if (!pb) return toast('Das PDF fehlt auf diesem Gerät.'); const r0 = S.rechnungen.find(x=>x.id===id); const f = new File([unb64(pb)], r0?.pdfName || 'Beleg.pdf', { type:'application/pdf' });
       const e = EIN().find(x=>x.typ==='rechnung' && x.ref===id); await delRechnung(id); closeDlg(); if (e) { e.status = 'offen'; e.ref = ''; await einConfirm(e, 'beleg'); } else await handlePhoto(f, 'upload'); save(); render(); return toast('Als Beleg übernommen.'); }
@@ -2521,18 +2580,23 @@ async function handleUploads(fs){
   if (UI.pendingStd) { for (const f of fs) await handlePhoto(f, 'upload'); return; } // Beleg für einen Standardbeleg: direkt
   const many = fs.length > 1; if (many || fs.some(isPdf)) openDlg(`<header><h2>Dateien werden vorsortiert</h2></header><p><span class="spin"></span> Rechnung oder Beleg? Die App macht auf dem Gerät einen Vorschlag, du bestätigst ihn unter „Zu klären“.</p>`);
   let n = { rechnung:0, beleg:0, unklar:0 };
-  for (const f of fs) { const c = await classifyFile(f); n[c.kind]++;
-    const e = einAdd({ name:f.name||'Datei', mime:f.type, pdf:isPdf(f), typ: c.kind, vorschlag: c.kind==='unklar' ? '' : c.kind, why: f._dbx ? `Dropbox ${f._dbx.split('/').slice(-2,-1)[0]||''} · ${c.why}` : c.why, mail: f._mail || null, status:'offen' });
+  let nd = 0;
+  for (const f of fs) { const h = await fileHash(f), og = dupFind(h);
+    if (og) { const id = uid(); DUP().push({ id, kind:'datei', name:f.name||'Datei', pdf:isPdf(f), hash:h, of:og, why:'gleiche Datei', at:today() }); try { await putImg('in_'+id, await fileToUrl(f)); } catch(_){} nd++; continue; }
+    const c = await classifyFile(f); n[c.kind]++;
+    const e = einAdd({ hash:h, name:f.name||'Datei', mime:f.type, pdf:isPdf(f), typ: c.kind, vorschlag: c.kind==='unklar' ? '' : c.kind, why: f._dbx ? `Dropbox ${f._dbx.split('/').slice(-2,-1)[0]||''} · ${c.why}` : c.why, mail: f._mail || null, status:'offen' });
     try { await putImg('in_'+e.id, await fileToUrl(f)); e.hasFile = true; } catch(_){} }
   save(); closeDlg(); if (location.hash !== '#eingang') location.hash = '#eingang'; else render();
-  toast(`${fs.length} Datei${many?'en':''} unter „Zu klären“: ${[n.beleg && `${n.beleg} vermutlich Beleg`, n.rechnung && `${n.rechnung} vermutlich Rechnung`, n.unklar && `${n.unklar} unklar`].filter(Boolean).join(', ')}.`);
+  const nz = fs.length - nd, dtx = nd ? `${nd} schon vorhanden, in die Dubletten verschoben.` : '';
+  if (!nz) return toastAct(dtx, 'Ansehen', () => { location.hash = '#dubletten'; });
+  toast(`${nz} Datei${nz>1?'en':''} unter „Zu klären“: ${[n.beleg && `${n.beleg} vermutlich Beleg`, n.rechnung && `${n.rechnung} vermutlich Rechnung`, n.unklar && `${n.unklar} unklar`].filter(Boolean).join(', ')}.${dtx ? ' ' + dtx : ''}`);
 }
 function nextInvoice(){}
 // Bestätigen: Beleg anlegen (wird gelesen) oder Rechnung anlegen (wird gelesen und geprüft, ohne Dialog)
 async function einConfirm(e, what, quiet){ const f = await einFile(e); if (!f) { if (!quiet) toast('Die Datei ist nicht mehr gespeichert. Bitte neu hochladen.'); return false; }
   if (e.vorschlag !== what) e.why = `von dir als ${what==='beleg'?'Beleg':'Rechnung'} eingeordnet`;
   if (what === 'beleg') { await einBeleg(e, f); if (!quiet) toast('Beleg angelegt. Er wird im Hintergrund gelesen und erscheint unter Belege.'); return true; }
-  e.busy = true; render(); try { const r = await invoiceCreate(f); e.typ = 'rechnung'; e.status = 'erledigt'; e.ref = r.id; if (!quiet) toastAct(`Rechnung ${r.nummer || 'ohne Nummer'} angelegt.`, 'Prüfen', () => openReAny(r.id)); }
+  e.busy = true; render(); try { const r = await invoiceCreate(f); if (e.hash) r.fhash = e.hash; e.typ = 'rechnung'; e.status = 'erledigt'; e.ref = r.id; if (!quiet) toastAct(`Rechnung ${r.nummer || 'ohne Nummer'} angelegt.`, 'Prüfen', () => openReAny(r.id)); }
   catch(err){ if (!quiet) toast('Rechnung konnte nicht angelegt werden: ' + (err.message || err)); } finally { delete e.busy; save(); render(); } return true; }
 $('#fPaket').addEventListener('change', async e => { const f = e.target.files[0]; e.target.value=''; if (f) await paketRead(f); });
 $('#fDir').addEventListener('change', async e => { const fs = [...e.target.files]; e.target.value=''; if (!fs.length) return; const name = (fs[0].webkitRelativePath||'').split('/')[0] || 'Ordner';
@@ -2552,7 +2616,7 @@ $('#fRestore').addEventListener('change', async e => {
 addEventListener('hashchange', () => { closeDlg(); render(); window.scrollTo(0,0); });
 addEventListener('claude:export', e => e.detail.setRows && e.detail.setRows('#view', S.belege.map(b=>({Datum:b.datum,Händler:b.haendler,Kategorie:b.kategorie,Brutto:de2(bGross(b))}))));
 
-load().then(async ()=>{ await dbxTokLoad(); await dbxBoot(); if (DBXTOK && DBX().folders.length && !window.claude) setTimeout(() => dbxScan(true), 1500); applySettings(); if (!S.profile.zeitraum) Object.assign(S.profile, { status:S.profile.status||'regel', zeitraum:'quartal', versteuerung:'ist', skr:'SKR03' }); render(); });
+load().then(async ()=>{ setTimeout(() => dupBackfill().catch(()=>{}), 1200); await dbxTokLoad(); await dbxBoot(); if (DBXTOK && DBX().folders.length && !window.claude) setTimeout(() => dbxScan(true), 1500); applySettings(); if (!S.profile.zeitraum) Object.assign(S.profile, { status:S.profile.status||'regel', zeitraum:'quartal', versteuerung:'ist', skr:'SKR03' }); render(); });
 }
 </script>
 </body>
