@@ -178,7 +178,7 @@ const katKonto = k => (KATS().find(x=>x[0]===k)||[])[1] || '';
 const DV = () => (S.datev ||= {});
 const DVDEF = () => P().skr === 'SKR04' ? { e19:'4400', e7:'4300' } : { e19:'8400', e7:'8300' };
 const dv = k => { const v = DV()[k]; return (v != null && v !== '') ? v : (DVDEF()[k] || (k==='wj' ? '01.01.' : k==='sklen' ? '4' : '')); };
-const KVER = '2026-12-28.17';
+const KVER = '2026-12-28.18';
 let NEWVER = '';
 async function verCheck(){ if (window.claude || !/^https?:$/.test(location.protocol)) return; try { const t = await (await fetch(location.pathname + '?v=' + Date.now(), { cache:'no-store' })).text(); const m = t.match(/const KVER = '([^']+)'/);
     if (m && m[1] !== KVER && m[1] !== NEWVER) { NEWVER = m[1]; render(); toastAct('Es gibt eine neue Version der App.', 'Jetzt laden', () => location.reload()); } } catch(_){} }
@@ -301,7 +301,7 @@ function tasks(){
     const o = seen[key]; if (o && !dupDiff(o, b) && (Math.abs(daysBetween(o.datum||today(), b.datum||today())) <= 3 || (!lzOf(o) && !lzOf(b) && String(o.datum).slice(0,7) === String(b.datum).slice(0,7))) && !S.dismissed['dup'+b.id] && !S.dismissed['dup'+o.id]) T.push({area:'belege',k:'PRÜFEN',c:'c-y',id:b.id,t:`${b.haendler||'Beleg'}, ${eur(bGross(b))}`,s:`Möglicher Doppelbeleg zu ${dDE(o.datum)}.`,go:()=>openBeleg(b.id),dismiss:'dup'+b.id}); seen[key] = b; }
   for (const r of S.rechnungen) if (!r.bezahltAm && r.faellig && r.faellig < today()) T.push({area:'rechnungen',k:'ZAHLUNG',c:'c-r',id:r.id,t:`${r.nummer} an ${r.kunde}`,s:`Seit ${daysBetween(r.faellig,today())} Tagen fällig, kein Zahlungseingang eingetragen.`,go:()=>openReAny(r.id)});
   for (const r of S.rechnungen) if (r.quelle==='pdf') { const ne = eChecks(r).E.length; if (ne) T.push({area:'rechnungen',k:'FEHLER',c:'c-r',id:r.id,t:`${r.nummer||'ohne Nummer'} an ${r.kunde||'?'}`,s:`${ne} ${ne===1?'Punkt muss':'Punkte müssen'} geklärt oder akzeptiert werden.`,go:()=>openReAny(r.id)}); else if (r.ungeprueft) T.push({area:'rechnungen',k:'PRÜFEN',c:'c-y',id:r.id,t:`${r.nummer||'ohne Nummer'} an ${r.kunde||'?'}`,s:'Neu angelegt. Bitte mit dem Original vergleichen und speichern.',go:()=>openReAny(r.id)}); }
-  for (const r of S.rechnungen) if (r.quelle==='pdf' && !r.zugferdAm && !r.ungeprueft && !eChecks(r).E.length) T.push({area:'rechnungen',k:'E-RECHNUNG',c:'c-y',id:r.id,t:`${r.nummer} an ${r.kunde}`,s:'Hochgeladen, aber noch keine E-Rechnung erzeugt.',go:()=>openReAny(r.id)});
+  for (const r of S.rechnungen) if (r.quelle==='pdf' && !r.zugferdAm && !r.ungeprueft && eNeeded(r) && !eChecks(r).E.length) T.push({area:'rechnungen',k:'E-RECHNUNG',c:'c-y',id:r.id,t:`${r.nummer} an ${r.kunde}`,s:'Hochgeladen, aber noch keine E-Rechnung erzeugt.',go:()=>openReAny(r.id)});
   if (!klein()) { const cur = period(ustKind()); let p = shift(cur,-1);
     for (let i=0;i<3;i++,p=shift(p,-1)) { if (p.to < (S.created||'2000')) break; if (!S.ustva[p.key]) { const dl = deadline(p); const late = dl < today(); T.push({area:'start',k:'UMSATZSTEUER',c:late?'c-r':'c-y',id:p.key,t:`Voranmeldung ${p.label} abgeben`,s:late?`Frist ${dDE(dl)} ist vorbei. Schon abgegeben? Dann bitte bestätigen.`:`Frist ${dDE(dl)}, noch ${daysBetween(today(),dl)} Tage.`,go:()=>{ UI.ustRef=p.from; location.hash='ust'; }}); } } }
   sbTasks(T);
@@ -653,8 +653,8 @@ function todoRows(T){ const nE = EIN().filter(e=>e.status==='offen').length, nB 
     + T.filter(t=>t.area==='start' && t.k!=='ZUORDNEN').map(taskRow).join(''); }
 function taskRow(t,i){ return `<div class="item" style="cursor:default"><span class="chip ${t.c}">${t.k}</span><span class="t"><b>${esc(t.t)}</b><small>${esc(t.s)}</small></span>
   ${t.confirm ? `<button class="btn sm" data-bz="${t.id}" data-v="1">Betrieblich</button><button class="btn sec sm" data-bz="${t.id}" data-v="0">Privat</button>` : t.std ? `<button class="btn sm" data-sbup="${t.std.tid}|${t.std.key}">Beleg hochladen</button><button class="btn sec sm" data-sbno="${t.std.tid}|${t.std.key}">Ohne Beleg</button><button class="btn ghost sm" data-sbskip="${t.std.tid}|${t.std.key}">Überspringen</button>` : `<button class="btn sec sm" data-task="${esc(t.k+"|"+t.id)}">Öffnen</button>`}${t.dismiss?`<button class="btn ghost sm" data-dismiss="${t.dismiss}">Ist ok</button>`:''}</div>`; }
-function reCheckChip(r){ if (r.quelle !== 'pdf') return ''; const n = eChecks(r).E.length; return n ? `<span class="chip c-r">▲ ${n} Fehler</span>` : r.ungeprueft ? '<span class="chip c-y">● prüfen</span>' : ''; }
-function reRow(r){ const sl = UI.rsel && UI.rsel.has(r.id); return `<button type="button" class="item${sl?' selb':''}" data-re="${r.id}"${UI.rsel?` aria-pressed="${sl}"`:''}>${UI.rsel?`<span class="ck" aria-hidden="true">${sl?'✓':''}</span>`:''}<span class="t"><b>${esc(r.nummer)} · ${esc(r.kunde)}</b><small>Rechnung vom ${dDE(r.datum)}</small></span>${reCheckChip(r)}${r.quelle==='pdf' && !reCheckChip(r)?(r.zugferdAm?'<span class="chip c-g">✓ E-Rechnung</span>':'<span class="chip c-y">● E-Rechnung offen</span>'):''}${reChip(r)}<span class="amt">${eur(rGross(r))}</span></button>`; }
+function reCheckChip(r){ if (r.quelle !== 'pdf') return ''; const n = eChecks(r).E.length; return n ? `<span class="chip c-r">▲ ${n} Fehler</span>` : (r.ungeprueft && eNeeded(r)) ? '<span class="chip c-y">● prüfen</span>' : ''; }
+function reRow(r){ const sl = UI.rsel && UI.rsel.has(r.id); return `<button type="button" class="item${sl?' selb':''}" data-re="${r.id}"${UI.rsel?` aria-pressed="${sl}"`:''}>${UI.rsel?`<span class="ck" aria-hidden="true">${sl?'✓':''}</span>`:''}<span class="t"><b>${esc(r.nummer)} · ${esc(r.kunde)}</b><small>Rechnung vom ${dDE(r.datum)}</small></span>${reCheckChip(r)}${r.quelle==='pdf' && !reCheckChip(r)?(r.zugferdAm?'<span class="chip c-g">✓ E-Rechnung</span>':eNeeded(r)?'<span class="chip c-y">● E-Rechnung offen</span>':''):''}${reChip(r)}<span class="amt">${eur(rGross(r))}</span></button>`; }
 function beRow(b){ const sl = UI.sel && UI.sel.has(b.id); return `<button type="button" class="item${sl?' selb':''}" data-be="${b.id}"${UI.sel?` aria-pressed="${sl}"`:''}>${UI.sel?`<span class="ck" aria-hidden="true">${sl?'✓':''}</span>`:''}${b.quelle==='standard'?'<span class="thumb" aria-hidden="true"></span>':`<img class="thumb" data-img="${b.id}" alt="">`}<span class="t"><b>${esc(b.haendler||'Ohne Namen')}</b><small>${dDE(b.datum)} · ${esc(b.kategorie||'ohne Kategorie')}${b.std?` · Standard: ${esc(SB().find(t=>t.id===b.std)?.name||'')}`:''}${b.quelle==='standard'?' · ohne Beleg':''}</small></span>${chipFor(b)}<span class="amt">${eur(bGross(b))}</span></button>`; }
 
 function vVorrat(){
@@ -894,6 +894,9 @@ function einAdd(o){ const e = { id:uid(), at:today(), ts:Date.now(), status:'erl
 function einDel(e){ S.eingang = EIN().filter(x=>x!==e); getImg('in_'+e.id).then(u => { if (u) Object.defineProperty(e, '_url', { value:u, enumerable:false, configurable:true }); delImg('in_'+e.id).catch(()=>{}); }); delImg('inth_'+e.id).catch(()=>{}); }
 async function einBeleg(e, f){ const n = S.belege.length; await handlePhoto(f, 'upload'); const b = S.belege.length > n ? S.belege[S.belege.length-1] : null; if (b && e.hash) b.fhash = e.hash; e.typ = 'beleg'; e.status = 'erledigt'; e.ref = b ? b.id : '';
   if (b && !b.lvon && isPdf(f)) { try { const t = await pdfText(new Uint8Array(await f.arrayBuffer())); const lz = lzLocal(t.text); if (lz) { b.lvon = lz.von; b.lbis = lz.bis; } } catch(_){} } save(); }
+// E-Rechnungspflicht (B2B, § 27 Abs. 38 UStG): Übergang bis 31.12.2026, bei Vorjahresumsatz bis 800.000 € bis 31.12.2027
+const eAb = () => P().umsatzGross ? '2027-01-01' : '2028-01-01';
+const eNeeded = r => !!r.datum && r.datum >= eAb();
 const TRANK = ['FEHLER','PRÜFEN','NEU SCANNEN','BESTÄTIGEN','NACHTRAGEN','STANDARD','ZAHLUNG','E-RECHNUNG'];
 function pruefCard(area, title){ const T = tasks().filter(t=>t.area===area).sort((a,b)=>TRANK.indexOf(a.k)-TRANK.indexOf(b.k)); if (!T.length) return '';
   const open = UI['pc_'+area] || T.length <= 5, list = open ? T : T.slice(0,5);
@@ -1032,7 +1035,8 @@ function vStammdaten(){
       <label>Steuerstatus<select id="p_status" name="status"><option value="regel"${sel('status','regel')}>Regelbesteuert</option><option value="klein"${sel('status','klein')}>Kleinunternehmer (§ 19 UStG)</option></select></label>
       <label>Voranmeldung<select id="p_zeitraum" name="zeitraum"><option value="quartal"${sel('zeitraum','quartal')}>quartalsweise</option><option value="monat"${sel('zeitraum','monat')}>monatlich</option></select></label>
       <label>Versteuerung<select id="p_versteuerung" name="versteuerung"><option value="ist"${sel('versteuerung','ist')}>Ist-Versteuerung (nach Zahlungseingang)</option><option value="soll"${sel('versteuerung','soll')}>Soll-Versteuerung (nach Rechnungsdatum)</option></select></label>
-      <label class="chk" style="align-self:end;min-height:44px"><input type="checkbox" id="p_dfv" name="dfv" ${p.dfv?'checked':''}>Dauerfristverlängerung</label></div>
+      <label class="chk" style="align-self:end;min-height:44px"><input type="checkbox" id="p_dfv" name="dfv" ${p.dfv?'checked':''}>Dauerfristverlängerung</label>
+      <label class="chk" style="align-self:end;min-height:44px"><input type="checkbox" id="p_ug" name="umsatzGross" ${p.umsatzGross?'checked':''}>Vorjahresumsatz über 800.000 € (E-Rechnung schon ab 2027 Pflicht)</label></div>
      <div class="actions"><button class="btn" type="submit">Speichern</button><span class="note">Bankdaten werden nicht gespeichert. Für die E-Rechnung liest die App die IBAN nur lokal aus deinem Rechnungs-PDF, sie geht nie an Claude.</span></div></form>` + kontenCard();
 }
 
@@ -2318,10 +2322,14 @@ function todoList(){ const L = [];
       if (x.st === 'offen') L.push({ kind:'offen', t, o, id });
       else if (x.st === 'ohne' && !t.dauerrechnung) L.push({ kind:'ohne', t, o, id, b:x.b }); } }
   for (const b of S.belege) if (b.berichtigung && !S.dismissed['ber'+b.id]) L.push({ kind:'ber', b, id:b.id });
+  const ohneE = S.rechnungen.filter(r => r.quelle==='pdf' && !r.zugferdAm && !eNeeded(r)); if (ohneE.length && !S.dismissed['einfo'+eAb()]) L.push({ kind:'einfo', n:ohneE.length, id:'einfo' });
   return L.sort((a,c)=>String(a.o?.due||a.b?.datum||'').localeCompare(String(c.o?.due||c.b?.datum||''))); }
 function vTodos(){
   const L = todoList();
-  const row = x => { if (x.kind === 'ber') { const b = x.b, d = b.berichtigung;
+  const row = x => { if (x.kind === 'einfo') { const bis = dDE(iso(new Date(+eAb().slice(0,4)-1, 11, 31)));
+      return `<div class="item" style="cursor:default;flex-wrap:wrap"><span class="chip c-n">HINWEIS</span><span class="t"><b>${x.n} Rechnung${x.n===1?'':'en'} ohne E-Rechnung</b><small>Das ist in Ordnung: Rechnungen bis ${bis} dürfen noch als normales PDF verschickt werden. Ab ${dDE(eAb())} brauchen Rechnungen an Unternehmen eine E-Rechnung (ZUGFeRD oder XRechnung). Erzeugen kannst du sie jederzeit an der Rechnung.</small></span>
+        <span class="actions" style="margin:0"><a class="btn sec sm" href="#rechnungen">Rechnungen</a><button class="btn ghost sm" data-todook="einfo${eAb()}">Ausblenden</button></span></div>`; }
+    if (x.kind === 'ber') { const b = x.b, d = b.berichtigung;
       return `<div class="item" style="cursor:default;flex-wrap:wrap"><span class="chip c-r">BERICHTIGUNG?</span><span class="t"><b>${esc(b.haendler||'Beleg')} · ${dDE(b.datum)}</b><small>Die Voranmeldung ${esc(d.label)} ist schon als abgegeben markiert. Mit dem nachgereichten Beleg ändert sich die Vorsteuer um ${d.diff>0?'+':''}${eur(d.diff)}. Prüfe, ob eine berichtigte Voranmeldung nötig ist.</small></span>
         <span class="actions" style="margin:0"><button class="btn sec sm" data-be="${b.id}">Beleg ansehen</button><button class="btn ghost sm" data-todook="ber${b.id}">Erledigt</button></span></div>`; }
     const t = x.t, o = x.o, m = sbMode(t), late = daysBetween(o.due, today()) > 10;
@@ -2329,10 +2337,10 @@ function vTodos(){
       : `Fällig am ${dDE(o.due)}, ${eur(sbGross(t))}. ${m==='aus'?'Zählt noch nicht in der Voranmeldung.':`Zählt vorläufig mit dem Standardwert${m==='vst'?' inklusive Vorsteuer':', ohne Vorsteuer'} in der Voranmeldung.`}`;
     return `<div class="item" style="cursor:default;flex-wrap:wrap"><span class="chip ${x.kind==='ohne'?'c-n':late?'c-r':'c-y'}">${x.kind==='ohne'?'NACHREICHEN':'BELEG FEHLT'}</span><span class="t"><b>${esc(t.name)} · ${esc(o.label)}</b><small>${esc(s)}</small></span>
       <span class="actions" style="margin:0"><button class="btn sm" data-sbup="${t.id}|${o.key}">Beleg hochladen</button>${x.kind==='offen'?`<button class="btn sec sm" data-sbask="${t.id}|${o.key}">Andere Optionen</button>`:''}<button class="btn ghost sm" data-todook="todo${x.id}" title="Kein Beleg nötig, nicht mehr erinnern">Kein Beleg nötig</button></span></div>`; };
-  const n = L.filter(x=>x.kind!=='ber').length, nb = L.length - n;
+  
   return header('Was noch zu tun ist', 'To-dos')
-   + `<div class="card"><div class="head"><div><h2>Fehlende Belege zu Standardkosten</h2><p class="note">Posten, bei denen „An fehlende Belege erinnern“ aus ist (zum Beispiel ein Mietvertrag als Dauerrechnung), erscheinen hier nicht. Lädst du einen Beleg hoch, ordnet die App ihn direkt dem Posten und Monat zu und ersetzt den Standardwert. Kommt der Beleg über Dropbox, E-Mail oder einen Ordner, erledigt sich das To-do, sobald er ausgelesen ist.</p></div></div>
-      <div class="list">${L.map(row).join('') || '<p class="empty">Alles erledigt. Zu allen Standardkosten liegen Belege vor.</p>'}</div></div>`;
+   + `<div class="card"><div class="head"><div><h2>Offene Punkte</h2><p class="note">Posten, bei denen „An fehlende Belege erinnern“ aus ist (zum Beispiel ein Mietvertrag als Dauerrechnung), erscheinen hier nicht. Lädst du einen Beleg hoch, ordnet die App ihn direkt dem Posten und Monat zu und ersetzt den Standardwert. Kommt der Beleg über Dropbox, E-Mail oder einen Ordner, erledigt sich das To-do, sobald er ausgelesen ist.</p></div></div>
+      <div class="list">${L.map(row).join('') || '<p class="empty">Alles erledigt.</p>'}</div></div>`;
 }
 
 const SB = () => (S.standard ||= []);
