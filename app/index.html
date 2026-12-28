@@ -178,7 +178,7 @@ const katKonto = k => (KATS().find(x=>x[0]===k)||[])[1] || '';
 const DV = () => (S.datev ||= {});
 const DVDEF = () => P().skr === 'SKR04' ? { e19:'4400', e7:'4300' } : { e19:'8400', e7:'8300' };
 const dv = k => { const v = DV()[k]; return (v != null && v !== '') ? v : (DVDEF()[k] || (k==='wj' ? '01.01.' : k==='sklen' ? '4' : '')); };
-const KVER = '2026-12-28.18';
+const KVER = '2026-12-28.19';
 let NEWVER = '';
 async function verCheck(){ if (window.claude || !/^https?:$/.test(location.protocol)) return; try { const t = await (await fetch(location.pathname + '?v=' + Date.now(), { cache:'no-store' })).text(); const m = t.match(/const KVER = '([^']+)'/);
     if (m && m[1] !== KVER && m[1] !== NEWVER) { NEWVER = m[1]; render(); toastAct('Es gibt eine neue Version der App.', 'Jetzt laden', () => location.reload()); } } catch(_){} }
@@ -979,6 +979,7 @@ function vUst(){
       <div class="sig ${sc}" style="flex:1 1 260px"><div class="dot" aria-hidden="true">${sd}</div><div><span style="font-size:13px;font-weight:600">${sd} ${sw} (Kz. 83)</span><b>${eur(Math.abs(u.kz83))}</b></div></div>
       <div class="sig ${done?'s-g':dleft<0?'s-r':'s-y'}" style="flex:1 1 260px"><div class="dot" aria-hidden="true">${done?'✓':'●'}</div><div><span style="font-size:13px;font-weight:600">${done?'✓ abgegeben':'● Abgabe und Zahlung bis'}</span><b style="font-size:20px">${done?dDE(done):dDE(dl)+(dleft>=0?' · in '+dleft+' Tagen':' · überfällig')}</b></div></div></div>
     ${u.open?`<div class="warn">${u.open} Beleg(e) aus diesem Zeitraum sind noch nicht bestätigt und fehlen in der Vorsteuer. <a href="#belege">Zu den Belegen</a></div>`:''}
+    ${unpaidCard(per)}
     ${sbReportCard(per, u)}
     ${vstCard(per)}
     <div class="card"><div class="head"><div><h2>Werte für ELSTER</h2><p class="note">So im Formular eintragen. „Kopieren“ legt den Wert in die Zwischenablage.</p></div></div>
@@ -2315,6 +2316,17 @@ async function lzBackfill(){ let n = 0;
   // aussortierte Dubletten mit anderem Leistungszeitraum zurückholen
   for (const d of DUP().slice()) { if (d.kind !== 'beleg' || !d.item) continue; const o = S.belege.find(x=>x.id===d.of?.id); if (o && dupDiff(d.item, o)) { S.dubletten = DUP().filter(x=>x!==d); S.belege.push(d.item); S.dismissed['dupx'+d.item.id] = true; n++; } }
   if (n) { save(); render(); } return n; }
+/* Ist-Versteuerung: Rechnungen ohne Zahlungsdatum fehlen in der Voranmeldung */
+function unpaidCard(per){ if (P().versteuerung === 'soll') return '';
+  const L = S.rechnungen.filter(r => !r.bezahltAm && r.datum && r.datum <= per.to && rNet(r)).sort((a,b)=>String(a.datum).localeCompare(String(b.datum)));
+  if (!L.length) return '';
+  const inPer = L.filter(r=>inP(r.datum, per)), n19 = r2(inPer.reduce((a,r)=>a+num(r.netto19),0)), n7 = r2(inPer.reduce((a,r)=>a+num(r.netto7),0));
+  return `<div class="card" id="unpaid"><div class="head"><div><h2>Nicht enthalten: ${L.length} Rechnung${L.length===1?'':'en'} ohne Zahlungsdatum</h2>
+     <p class="note">In den Stammdaten ist Ist-Versteuerung eingestellt. Dann zählt eine Rechnung erst in dem Zeitraum, in dem das Geld eingegangen ist. Ohne eingetragene Zahlung fehlt sie hier.${inPer.length?` Allein aus ${esc(per.label)} fehlen netto ${eur(n19)} zu 19 %${n7?` und ${eur(n7)} zu 7 %`:''}.`:''} Versteuerst du nach vereinbarten Entgelten (Soll), stelle das in den Stammdaten um, dann zählt das Rechnungsdatum.</p></div></div>
+     <div class="scroll"><table><thead><tr><th><input type="checkbox" id="up_all" aria-label="Alle auswählen"></th><th>Rechnung</th><th>Datum</th><th class="n">Netto 19 %</th><th class="n">Netto 7 %</th><th>Bezahlt am</th></tr></thead><tbody>
+      ${L.map(r=>`<tr><td><input type="checkbox" class="up_ck" value="${r.id}" aria-label="${esc(r.nummer)} auswählen"></td><td>${esc(r.nummer||'ohne Nummer')} · ${esc(r.kunde||'')}</td><td>${dDE(r.datum)}</td><td class="n">${eur(num(r.netto19))}</td><td class="n">${eur(num(r.netto7))}</td><td><input type="date" class="up_d" data-id="${r.id}" aria-label="Bezahlt am für ${esc(r.nummer)}"></td></tr>`).join('')}</tbody></table></div>
+     <div class="actions"><label style="display:flex;gap:8px;align-items:center">Ausgewählte bezahlt am <input type="date" id="up_bulk"></label><button class="btn" data-act="upsave">Zahlungen speichern</button><span class="note">Einzelne Daten in der Tabelle oder ein Datum für alle ausgewählten. Die App trägt nichts selbst ein.</span></div></div>`;
+}
 /* ---------- To-dos ---------- */
 function todoList(){ const L = [];
   for (const t of SB()) { if (t.aktiv === false || t.erinnern === false) continue;
@@ -2891,6 +2903,10 @@ document.addEventListener('click', async e => {
     case 'sent': { const per = period(ustKind(), UI.ustRef); S.ustva[per.key] = today(); save(); render(); return toast('Als abgegeben markiert.'); }
     case 'unsent': { const per = period(ustKind(), UI.ustRef); delete S.ustva[per.key]; save(); return render(); }
     case 'demo': return demo();
+    case 'upsave': { const bulk = $('#up_bulk')?.value || ''; const sel = new Set($$('.up_ck:checked').map(x=>x.value)); let n = 0;
+      for (const inp of $$('.up_d')) { const r = S.rechnungen.find(x=>x.id===inp.dataset.id); if (!r) continue; const d = inp.value || (sel.has(r.id) ? bulk : ''); if (d) { r.bezahltAm = d; n++; } }
+      if (!n) return toast(sel.size && !bulk ? 'Bitte ein Datum für die ausgewählten Rechnungen wählen.' : 'Bitte ein Zahlungsdatum eintragen.');
+      save(); render(); return toast(`Zahlung bei ${n} Rechnung${n===1?'':'en'} eingetragen.`); }
     case 'csvb': return exportCsv('b');
     case 'jxlsx': return exportYearXlsx();
     case 'jdatev': return exportYearDatev();
@@ -2913,6 +2929,7 @@ document.addEventListener('click', async e => {
 });
 document.addEventListener('change', e => {
   const id = e.target.id;
+  if (id === 'up_all') { $$('.up_ck').forEach(x => { x.checked = e.target.checked; }); return; }
   if (id === 'k_beh') { $('#k_lwBox').hidden = !e.target.checked; return; }
   if (id === 'e_kid' || id === 'e_beh') { const r = readEdit(eCur()); if (id==='e_kid') { const k = K().find(x=>x.id===r.kundeId); if (k) { r.behoerde = !!k.behoerde; if (k.leitweg) r.leitweg = k.leitweg; } } return openPruefung(r); }
   if (id === 'w_k' || id === 'w_d') return openSchreiben(readSchreiben());
