@@ -2,3 +2,4 @@ node_modules/
 val/
 *.log
 .DS_Store
+.wrangler/
