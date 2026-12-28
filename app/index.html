@@ -247,9 +247,10 @@ function ust(per){
   const kz86 = Math.floor(re.reduce((a,r)=>a+num(r.netto7),0));
   const be = S.belege.filter(b => inP(b.datum, per));
   const ok = be.filter(b => b.betrieblich === true && b.vorsteuer !== false);
-  const kz66 = r2(ok.reduce((a,b)=>a+bTax(b),0));
+  const prov = sbProv(per), provVst = r2(prov.reduce((a,x)=>a+x.vst,0));
+  const kz66 = r2(ok.reduce((a,b)=>a+bTax(b),0) + provVst);
   const out = r2(kz81*0.19 + kz86*0.07);
-  return { kz81, kz86, kz66, out, kz83: r2(out - kz66), nRe: re.length, nBe: ok.length, open: be.filter(b=>b.betrieblich==null).length };
+  return { kz81, kz86, kz66, out, kz83: r2(out - kz66), nRe: re.length, nBe: ok.length, open: be.filter(b=>b.betrieblich==null).length, prov, provVst };
 }
 function totals(per){
   const umsatz = r2(S.rechnungen.filter(r=>inP(P().versteuerung==='soll'?r.datum:(r.bezahltAm||r.datum), per)).reduce((a,r)=>a+rNet(r),0));
@@ -842,6 +843,22 @@ function vstCard(per){
   return `<div class="card"><div class="head"><div><h2>Vorsteuer: welche Belege zählen</h2><p class="note">${be.length} Beleg(e) mit Datum in ${esc(per.label)}. Gezählt wird nach dem Belegdatum.${other.length ? ` Weitere Belege liegen in anderen Zeiträumen: ${hint}. Mit ‹ › oben wechselst du den Zeitraum.` : ''}</p></div></div>
     <div class="list">${be.map(b => { const [c,t] = vstWhy(b); return `<button type="button" class="item" data-be="${b.id}"><span class="t"><b>${esc(b.haendler||'Ohne Namen')}</b><small>${dDE(b.datum)} · brutto ${eur(bGross(b))} · darin Steuer ${eur(bTax(b))}</small></span><span class="chip ${c}">${t}</span></button>`; }).join('') || '<p class="empty">Keine Belege in diesem Zeitraum.</p>'}</div></div>`;
 }
+function sbReportCard(per, u){ const rows = sbReport(per); if (!rows.length) return '';
+  const fehlt = rows.filter(x=>x.x.st==='offen'), mitE = fehlt.filter(x=>x.t.erinnern!==false), ohneE = fehlt.filter(x=>x.t.erinnern===false), abw = rows.filter(x=>Math.abs(x.diff)>0.01);
+  const vOhne = r2(fehlt.reduce((a,x)=>a+(sbMode(x.t)==='vst'?sbTax(x.t):0),0)), vDauer = r2(fehlt.filter(x=>x.t.dauerrechnung).reduce((a,x)=>a+(sbMode(x.t)==='vst'?sbTax(x.t):0),0));
+  const line = x => { const st = x.x.st, m = sbMode(x.t); let chip;
+    if (st === 'beleg') chip = Math.abs(x.diff) > 0.01 ? `<span class="chip c-y">● Beleg ${eur(bGross(x.x.b))}, ${x.diff>0?'+':''}${eur(x.diff)}</span>` : '<span class="chip c-g">✓ Beleg da</span>';
+    else if (st === 'ohne') chip = `<span class="chip c-n">ohne Beleg gebucht${x.x.b.vorsteuer?'':', ohne Vorsteuer'}</span>`;
+    else if (st === 'skip') chip = '<span class="chip c-n">übersprungen</span>';
+    else chip = m === 'aus' ? '<span class="chip c-r">▲ fehlt, zählt nicht</span>' : x.t.dauerrechnung && m === 'vst' ? '<span class="chip c-g">✓ Dauerrechnung, Standardwert zählt</span>' : `<span class="chip ${m==='vst'?'c-r':'c-y'}">${m==='vst'?'▲ kein Beleg, Vorsteuer vorläufig':'● kein Beleg, ohne Vorsteuer'}</span>`;
+    return `<div class="item" style="cursor:default;flex-wrap:wrap"><span class="t"><b>${esc(x.t.name)} · ${esc(x.o.label)}</b><small>vorgesehen ${eur(sbGross(x.t))}${sbTax(x.t)?`, darin Vorsteuer ${eur(sbTax(x.t))}`:''}</small></span>${chip}${st==='offen'?`<span class="actions" style="margin:0"><button class="btn sec sm" data-sbup="${x.t.id}|${x.o.key}">Beleg hochladen</button><button class="btn ghost sm" data-sbskip="${x.t.id}|${x.o.key}">Überspringen</button></span>`:''}</div>`; };
+  const ok = !fehlt.length && !abw.length;
+  return `<div class="card"><div class="head"><div><h2>Prüfreport Standardbelege</h2><p class="note">Vor der Abgabe: Für welche wiederkehrenden Kosten fehlt in ${esc(per.label)} der Beleg?</p></div>${ok?'<span class="chip c-g">✓ alles belegt</span>':''}</div>
+    ${fehlt.length?`<div class="kv"><span>ohne Beleg</span><span>${fehlt.length} Termin(e), ${eur(r2(fehlt.reduce((a,x)=>a+sbGross(x.t),0)))} brutto</span><span>Vorsteuer ohne Beleg</span><span><b>${eur(vOhne)}</b>${vDauer?`, davon ${eur(vDauer)} aus Dauerrechnungen`:''}</span>${abw.length?`<span>Betrag weicht ab</span><span>${abw.length} Beleg(e)</span>`:''}</div>`:''}
+    ${r2(vOhne - vDauer) > 0 ? `<div class="warn">▲ ${eur(r2(vOhne - vDauer))} Vorsteuer stecken in Kz. 66, ohne dass ein Beleg in der App liegt. Abziehbar ist Vorsteuer nur, wenn dir die Rechnung tatsächlich vorliegt (§ 15 UStG). Lade die Belege vor der Abgabe hoch, oder stelle den Standard auf „ohne Vorsteuer“.</div>` : ''}
+    <div class="list" style="gap:6px">${[...mitE, ...abw, ...rows.filter(x=>x.x.st!=='offen' && !(Math.abs(x.diff)>0.01))].map(line).join('')}</div>
+    ${ohneE.length?`<details><summary class="note" style="cursor:pointer">${ohneE.length} ohne Erinnerung (du hast das Erinnern ausgeschaltet)</summary><div class="list" style="gap:6px;margin-top:6px">${ohneE.map(line).join('')}</div></details>`:''}
+    ${S.ustva[per.key] && fehlt.length ? '<p class="note">Die Voranmeldung ist schon abgegeben. Kommt ein Beleg mit anderem Betrag, ändert sich Kz. 66. Dann eine berichtigte Voranmeldung abgeben.</p>' : ''}</div>`; }
 function vUst(){
   if (klein()) return header('Umsatzsteuer','Keine Voranmeldung') + `<div class="card"><p>In den Stammdaten ist „Kleinunternehmer nach § 19 UStG“ gewählt. Dann fällt keine Umsatzsteuer-Voranmeldung an.</p><a class="btn sec" href="#stammdaten">Stammdaten ändern</a></div>`;
   const cu = period(ustKind()), pv = shift(cu,-1); const per = UI.ustRef ? period(ustKind(), UI.ustRef) : (!S.ustva[pv.key] && pv.to >= (S.created||'') ? pv : cu);
@@ -850,7 +867,7 @@ function vUst(){
   const steps = S.steps[per.key] || {};
   const rows = [['81','Umsätze zum Steuersatz von 19 %',`${u.nRe} Rechnung(en), ${P().versteuerung==='soll'?'nach Rechnungsdatum':'bezahlt im Zeitraum'}`,u.kz81,r2(u.kz81*0.19)],
     ['86','Umsätze zum Steuersatz von 7 %','',u.kz86,r2(u.kz86*0.07)],
-    ['66','Abziehbare Vorsteuer',`${u.nBe} bestätigte Beleg(e)`,null,u.kz66],
+    ['66','Abziehbare Vorsteuer',`${u.nBe} bestätigte Beleg(e)${u.prov.length?`, dazu ${u.prov.length} Standardwert(e) ohne Beleg${u.provVst?` mit ${eur(u.provVst)} Vorsteuer`:''}`:''}`,null,u.kz66],
     ['83','Verbleibende Vorauszahlung','rechnet ELSTER selbst, zum Abgleich',null,u.kz83]];
   const st = [['Mein ELSTER öffnen','Formulare & Leistungen → Alle Formulare → Umsatzsteuer → Umsatzsteuer-Voranmeldung '+per.from.slice(0,4),''],
     ['Zeitraum wählen', per.kind==='monat' ? 'Voranmeldungszeitraum: '+per.label : 'Voranmeldungszeitraum: '+['I.','II.','III.','IV.'][+per.key.slice(-1)-1]+' Kalendervierteljahr', per.label],
@@ -862,7 +879,8 @@ function vUst(){
   + `<div class="row">
       <div class="sig ${sc}" style="flex:1 1 260px"><div class="dot" aria-hidden="true">${sd}</div><div><span style="font-size:13px;font-weight:600">${sd} ${sw} (Kz. 83)</span><b>${eur(Math.abs(u.kz83))}</b></div></div>
       <div class="sig ${done?'s-g':dleft<0?'s-r':'s-y'}" style="flex:1 1 260px"><div class="dot" aria-hidden="true">${done?'✓':'●'}</div><div><span style="font-size:13px;font-weight:600">${done?'✓ abgegeben':'● Abgabe und Zahlung bis'}</span><b style="font-size:20px">${done?dDE(done):dDE(dl)+(dleft>=0?' · in '+dleft+' Tagen':' · überfällig')}</b></div></div></div>
-    ${u.open?`<div class="warn">${u.open} Beleg(e) aus diesem Zeitraum sind noch nicht bestätigt und fehlen in der Vorsteuer. <a href="#belege">Zu den Belegvorrat</a></div>`:''}
+    ${u.open?`<div class="warn">${u.open} Beleg(e) aus diesem Zeitraum sind noch nicht bestätigt und fehlen in der Vorsteuer. <a href="#belege">Zu den Belegen</a></div>`:''}
+    ${sbReportCard(per, u)}
     ${vstCard(per)}
     <div class="card"><div class="head"><div><h2>Werte für ELSTER</h2><p class="note">So im Formular eintragen. „Kopieren“ legt den Wert in die Zwischenablage.</p></div></div>
      <div class="scroll"><table class="stack"><thead><tr><th>Kz.</th><th>Bezeichnung</th><th class="n">Grundlage</th><th class="n">Steuer</th><th></th></tr></thead><tbody>
@@ -1264,7 +1282,7 @@ function leitwegOk(s){ s = String(s||'').trim(); const m = s.match(/^(\d{2,12})(
 
 /* ---------- PDF lesen (lokal) ---------- */
 function loadScript(src){ return new Promise((res,rej)=>{ const s=document.createElement('script'); s.src=src; s.onload=res; s.onerror=rej; document.head.appendChild(s); }); }
-if (/[?&]selftest\b/.test(location.search)) window.__kt = { pdfText: (...a) => pdfText(...a), invLocal: (...a) => invLocal(...a), bankLocal: (...a) => bankLocal(...a), mergeInv: (...a) => mergeInv(...a), invFits: (...a) => invFits(...a) };
+if (/[?&]selftest\b/.test(location.search)) window.__kt = { pdfText: (...a) => pdfText(...a), invLocal: (...a) => invLocal(...a), bankLocal: (...a) => bankLocal(...a), mergeInv: (...a) => mergeInv(...a), invFits: (...a) => invFits(...a), run: src => eval(src) };
 async function pdfjs(){ if (!window.pdfjsLib) await loadScript('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js'); pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'; return pdfjsLib; }
 async function pdfLib(){ if (!window.PDFLib) await loadScript('https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js'); return PDFLib; }
 async function pdfText(bytes){
@@ -2050,6 +2068,19 @@ function sbDue(t){ // fällige Termine bis heute plus der nächste
     if (due > today()) break; d.setMonth(d.getMonth()+step); }
   return out;
 }
+const sbTax = t => r2(positions({pos:t.pos}).reduce((a,p)=>a+posTax(p),0));
+const sbMode = t => t.prov || 'vst'; // vst: Standardwert mit Vorsteuer, netto: nur als Kosten, aus: nicht übernehmen
+// Standardwerte, für die im Zeitraum kein Beleg da ist: vorläufig in die Voranmeldung
+function sbProv(per){ const out = [];
+  for (const t of (S.standard||[])) { if (t.aktiv === false || sbMode(t) === 'aus') continue;
+    for (const o of sbDue(t)) { if (o.future || !inP(o.due, per)) continue; const x = sbState(t, o); if (x.st !== 'offen') continue;
+      out.push({ t, o, brutto: sbGross(t), vst: sbMode(t) === 'vst' ? sbTax(t) : 0 }); } }
+  return out; }
+// Prüfreport: jeder Standard-Termin im Zeitraum mit Status
+function sbReport(per){ const rows = [];
+  for (const t of (S.standard||[])) { if (t.aktiv === false) continue;
+    for (const o of sbDue(t)) { if (o.future || !inP(o.due, per)) continue; const x = sbState(t, o); rows.push({ t, o, x, diff: x.b && x.st === 'beleg' ? r2(bGross(x.b) - sbGross(t)) : 0 }); } }
+  return rows; }
 const sbBeleg = (t, key) => S.belege.find(b => b.std === t.id && b.stdKey === key);
 function sbState(t, o){ const b = sbBeleg(t, o.key); if (b) return { b, st: b.quelle === 'standard' ? 'ohne' : 'beleg' }; if ((t.skip||{})[o.key]) return { st:'skip' }; return { st: o.future ? 'kommt' : 'offen' }; }
 // passt ein Beleg zu einem Standard? (gleicher Händler, Betrag ±5 %, Datum im Zeitraum)
@@ -2061,11 +2092,11 @@ function sbApply(b, t){ if (!t) return; if (!b.kategorie) b.kategorie = t.katego
 function sbTasks(T){
   for (const t of SB()) { if (t.aktiv === false) continue;
     for (const o of sbDue(t)) { const x = sbState(t, o);
-      if (x.st === 'offen') T.push({area:'belege',k:'STANDARD',c: daysBetween(o.due, today()) > 10 ? 'c-r' : 'c-y', id:t.id+o.key, t:`${t.name} · ${o.label}`, s:`Fällig am ${dDE(o.due)}, ${eur(sbGross(t))}. Noch kein Beleg.`, std:{ tid:t.id, key:o.key }});
+      if (x.st === 'offen' && t.erinnern !== false) T.push({area:'belege',k:'STANDARD',c: daysBetween(o.due, today()) > 10 ? 'c-r' : 'c-y', id:t.id+o.key, t:`${t.name} · ${o.label}`, s:`Fällig am ${dDE(o.due)}, ${eur(sbGross(t))}. Noch kein Beleg.`, std:{ tid:t.id, key:o.key }});
       if (x.st === 'beleg' && Math.abs(bGross(x.b) - sbGross(t)) > 0.01 && !S.dismissed['sbd'+x.b.id]) T.push({area:'belege',k:'PRÜFEN',c:'c-y',id:x.b.id,t:`${t.name} · ${o.label}`,s:`Beleg über ${eur(bGross(x.b))}, vorgesehen sind ${eur(sbGross(t))}.`,go:()=>openBeleg(x.b.id),dismiss:'sbd'+x.b.id}); } }
 }
 function sbRow(t){ const due = sbDue(t); const open = due.filter(o => sbState(t,o).st === 'offen').length; const next = due.find(o=>o.future);
-  return `<button type="button" class="item" data-sb="${t.id}"><span class="t"><b>${esc(t.name)}</b><small>${RHY.find(r=>r[0]===t.rhythmus)?.[1]||''} zum ${+t.tag||1}. · ${esc(t.kategorie||'')}${next?` · nächste am ${dDE(next.due)}`:''}</small></span>${t.aktiv===false?'<span class="chip c-n">pausiert</span>':open?`<span class="chip c-y">● ${open} offen</span>`:'<span class="chip c-g">✓ aktuell</span>'}<span class="amt">${eur(sbGross(t))}</span></button>`; }
+  return `<button type="button" class="item" data-sb="${t.id}"><span class="t"><b>${esc(t.name)}</b><small>${RHY.find(r=>r[0]===t.rhythmus)?.[1]||''} zum ${+t.tag||1}. · ${esc(t.kategorie||'')}${next?` · nächste am ${dDE(next.due)}`:''}</small></span>${t.aktiv===false?'<span class="chip c-n">pausiert</span>':open?`<span class="chip c-y">● ${open} ohne Beleg${sbMode(t)!=='aus'?', Standardwert zählt':''}</span>`:'<span class="chip c-g">✓ aktuell</span>'}<span class="amt">${eur(sbGross(t))}</span></button>`; }
 function openStd(id, prefill){
   const t = id ? SB().find(x=>x.id===id) : Object.assign({ id:'', name:'', haendler:'', kategorie:'', pos:[{satz:19,brutto:''}], rhythmus:'monat', tag:1, start: iso(new Date(new Date().getFullYear(), new Date().getMonth(), 1)), ende:'', dauerrechnung:false, aktiv:true }, prefill||{});
   const hist = id ? sbDue(t).slice().reverse().slice(0,8) : [];
@@ -2077,13 +2108,15 @@ function openStd(id, prefill){
     <label>Rhythmus<select id="s_r">${RHY.map(([k,l])=>`<option value="${k}"${t.rhythmus===k?' selected':''}>${l}</option>`).join('')}</select></label><label>Fällig am Tag<input id="s_tag" type="number" min="1" max="31" value="${+t.tag||1}"></label>
     <label>Ab<input id="s_start" type="date" value="${esc(t.start)}"></label><label>Bis (optional)<input id="s_ende" type="date" value="${esc(t.ende||'')}"></label>
     <label class="chk wide"><input type="checkbox" id="s_dr" ${t.dauerrechnung?'checked':''}>Vertrag gilt als Dauerrechnung (mit Steuernummer und ausgewiesener Umsatzsteuer, z. B. Mietvertrag). Dann ist die Vorsteuer auch ohne Monatsbeleg abziehbar.</label>
+    <label class="wide">Wenn bis zur Voranmeldung kein Beleg da ist<select id="s_prov"><option value="vst"${sbMode(t)==='vst'?' selected':''}>Standardwert vorläufig übernehmen, mit Vorsteuer</option><option value="netto"${sbMode(t)==='netto'?' selected':''}>Standardwert vorläufig übernehmen, ohne Vorsteuer</option><option value="aus"${sbMode(t)==='aus'?' selected':''}>Nicht übernehmen</option></select></label>
+    <label class="chk wide"><input type="checkbox" id="s_eri" ${t.erinnern!==false?'checked':''}>An fehlende Belege erinnern (Aufgabe unter Belege)</label>
     <label class="chk wide"><input type="checkbox" id="s_akt" ${t.aktiv!==false?'checked':''}>Aktiv</label>
    </form>
    ${hist.length?`<div class="card" style="padding:14px 16px;gap:6px"><h3>Verlauf</h3><div class="list" style="gap:4px">${hist.map(o=>{ const x = sbState(t,o); return `<div class="item" style="cursor:default"><span class="t"><b>${esc(o.label)}</b><small>fällig ${dDE(o.due)}</small></span>${x.st==='beleg'?`<span class="chip c-g">✓ Beleg ${eur(bGross(x.b))}</span>`:x.st==='ohne'?'<span class="chip c-g">✓ ohne Beleg gebucht</span>':x.st==='skip'?'<span class="chip c-n">übersprungen</span>':x.st==='kommt'?'<span class="chip c-n">kommt noch</span>':'<span class="chip c-y">● offen</span>'}${x.b?`<button type="button" class="btn ghost sm" data-be="${x.b.id}">Öffnen</button>`:x.st==='offen'?`<button type="button" class="btn sec sm" data-sbup="${t.id}|${o.key}">Hochladen</button><button type="button" class="btn ghost sm" data-sbno="${t.id}|${o.key}">Ohne Beleg</button>`:''}</div>`; }).join('')}</div></div>`:''}
    <div class="actions"><button class="btn" data-act="savesb" data-id="${t.id}">Speichern</button>${id?`<button class="btn ghost sm" data-act="delsb" data-id="${t.id}" style="margin-left:auto">Löschen</button>`:''}</div>`);
 }
 function saveStd(id){ const t = id ? SB().find(x=>x.id===id) : { id:uid(), skip:{} };
-  Object.assign(t, { name:$('#s_name').value.trim(), haendler:$('#s_h').value.trim(), kategorie:$('#s_k').value, pos:readPos(), rhythmus:$('#s_r').value, tag:Math.min(31,Math.max(1,+$('#s_tag').value||1)), start:$('#s_start').value || today(), ende:$('#s_ende').value, dauerrechnung:$('#s_dr').checked, aktiv:$('#s_akt').checked });
+  Object.assign(t, { name:$('#s_name').value.trim(), haendler:$('#s_h').value.trim(), kategorie:$('#s_k').value, pos:readPos(), rhythmus:$('#s_r').value, tag:Math.min(31,Math.max(1,+$('#s_tag').value||1)), start:$('#s_start').value || today(), ende:$('#s_ende').value, dauerrechnung:$('#s_dr').checked, prov:$('#s_prov').value, erinnern:$('#s_eri').checked, aktiv:$('#s_akt').checked });
   if (!t.name) { toast('Bitte eine Bezeichnung eintragen.'); return null; } if (!sbGross(t)) { toast('Bitte einen Betrag eintragen.'); return null; }
   if (!id) SB().push(t); for (const b of S.belege) if (!b.std) sbMatch(b); save(); return t; }
 function sbAsk(tid, key){ const t = SB().find(x=>x.id===tid); const o = sbDue(t).find(x=>x.key===key);
