@@ -178,12 +178,12 @@ const katKonto = k => (KATS().find(x=>x[0]===k)||[])[1] || '';
 const DV = () => (S.datev ||= {});
 const DVDEF = () => P().skr === 'SKR04' ? { e19:'4400', e7:'4300' } : { e19:'8400', e7:'8300' };
 const dv = k => { const v = DV()[k]; return (v != null && v !== '') ? v : (DVDEF()[k] || (k==='wj' ? '01.01.' : k==='sklen' ? '4' : '')); };
-const KVER = '2026-12-28.13';
+const KVER = '2026-12-28.14';
 let NEWVER = '';
 async function verCheck(){ if (window.claude || !/^https?:$/.test(location.protocol)) return; try { const t = await (await fetch(location.pathname + '?v=' + Date.now(), { cache:'no-store' })).text(); const m = t.match(/const KVER = '([^']+)'/);
     if (m && m[1] !== KVER && m[1] !== NEWVER) { NEWVER = m[1]; render(); toastAct('Es gibt eine neue Version der App.', 'Jetzt laden', () => location.reload()); } } catch(_){} }
 const NAV = [['uebersicht','Übersicht','M3 3h7v9H3zM14 3h7v5h-7zM14 12h7v9h-7zM3 16h7v5H3z'],['eingang','Hochladen','M12 16V4M7 9l5-5 5 5M4 20h16'],
-  ['belege','Belege','M6 2h12v20l-3-2-3 2-3-2-3 2zM9 7h6M9 11h6'],['rechnungen','Rechnungen','M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6M8 13h8M8 17h5'],['dubletten','Dubletten','M8 8h11v13H8zM5 16V3h11'],['kunden','Kunden','M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75'],
+  ['belege','Belege','M6 2h12v20l-3-2-3 2-3-2-3 2zM9 7h6M9 11h6'],['rechnungen','Rechnungen','M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6M8 13h8M8 17h5'],['todos','To-dos','M9 11l3 3 8-8M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9'],['dubletten','Dubletten','M8 8h11v13H8zM5 16V3h11'],['kunden','Kunden','M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75'],
   ['ust','Umsatzsteuer','M19 5L5 19M7 4.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5zM17 14.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5z'],['export','Export & Sicherung','M12 3v12M7 10l5 5 5-5M4 21h16'],
   ['stammdaten','Stammdaten','M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0'],['einstellungen','Einstellungen','M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z']];
 const ico = (d,s=20) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
@@ -647,7 +647,8 @@ function vUebersicht(){
 }
 function todoRows(T){ const nE = EIN().filter(e=>e.status==='offen').length, nB = T.filter(t=>t.area==='belege').length, nR = T.filter(t=>t.area==='rechnungen').length;
   const link = (n, h, t, s) => n ? `<a class="item" href="${h}"><span class="chip c-y">${n}</span><span class="t"><b>${t}</b><small>${s}</small></span></a>` : '';
-  return link(nE, '#eingang', 'Hochgeladen, noch zu klären', 'Rechnung oder Beleg? Kurz bestätigen.') + link(nB, '#belege', 'Belege zu prüfen', 'Bestätigen, nachtragen oder Doppelte klären.') + link(nR, '#rechnungen', 'Rechnungen zu prüfen', 'Fehler, neue Rechnungen, Zahlungen, E-Rechnung.')
+  const nT = todoList().length;
+  return link(nE, '#eingang', 'Hochgeladen, noch zu klären', 'Rechnung oder Beleg? Kurz bestätigen.') + link(nT, '#todos', 'To-dos', 'Belege zu Standardkosten nachreichen.') + link(nB, '#belege', 'Belege zu prüfen', 'Bestätigen, nachtragen oder Doppelte klären.') + link(nR, '#rechnungen', 'Rechnungen zu prüfen', 'Fehler, neue Rechnungen, Zahlungen, E-Rechnung.')
     + T.filter(t=>t.area==='start' && t.k!=='ZUORDNEN').map(taskRow).join(''); }
 function taskRow(t,i){ return `<div class="item" style="cursor:default"><span class="chip ${t.c}">${t.k}</span><span class="t"><b>${esc(t.t)}</b><small>${esc(t.s)}</small></span>
   ${t.confirm ? `<button class="btn sm" data-bz="${t.id}" data-v="1">Betrieblich</button><button class="btn sec sm" data-bz="${t.id}" data-v="0">Privat</button>` : t.std ? `<button class="btn sm" data-sbup="${t.std.tid}|${t.std.key}">Beleg hochladen</button><button class="btn sec sm" data-sbno="${t.std.tid}|${t.std.key}">Ohne Beleg</button><button class="btn ghost sm" data-sbskip="${t.std.tid}|${t.std.key}">Überspringen</button>` : `<button class="btn sec sm" data-task="${esc(t.k+"|"+t.id)}">Öffnen</button>`}${t.dismiss?`<button class="btn ghost sm" data-dismiss="${t.dismiss}">Ist ok</button>`:''}</div>`; }
@@ -2268,7 +2269,40 @@ const katLabel = e => `${UNITS.find(u=>u[0]===e.einheit)?.[1]||e.einheit} · ${f
 
 
 /* ---------- Standardbelege: wiederkehrende Kosten ---------- */
-function sbLinkNew(b){ let t = null; if (UI.pendingStd) { t = SB().find(x=>x.id===UI.pendingStd.tid); if (t) { b.std = t.id; b.stdKey = UI.pendingStd.key; } UI.pendingStd = null; } else t = sbMatch(b); sbApply(b, t); }
+function sbLinkNew(b){ let t = null; if (UI.pendingStd) { t = SB().find(x=>x.id===UI.pendingStd.tid); if (t) { b.std = t.id; b.stdKey = UI.pendingStd.key; } UI.pendingStd = null; } else t = sbMatch(b); sbApply(b, t); if (t) sbReplace(b, t); }
+// echter Beleg kommt für einen Standard-Termin: Platzhalter („ohne Beleg gebucht“) ersetzen, abgegebene Voranmeldung prüfen
+function sbReplace(b, t){ if (b.quelle === 'standard' || !b.stdKey) return;
+  const o = sbDue(t).find(x=>x.key===b.stdKey); const ph = S.belege.filter(x => x !== b && x.std === t.id && x.stdKey === b.stdKey && x.quelle === 'standard');
+  const vorher = ph.length ? ph.reduce((a,x)=>a+(x.vorsteuer===false?0:bTax(x)),0) : (sbMode(t)==='vst' ? sbTax(t) : 0);
+  const gezaehlt = ph.length || sbMode(t) !== 'aus';
+  if (ph.length) { S.belege = S.belege.filter(x => !ph.includes(x)); for (const x of ph) delImg(x.id).catch(()=>{}); }
+  const per = o ? period(ustKind(), o.due) : null; const diff = r2((b.vorsteuer===false ? 0 : bTax(b)) - vorher);
+  if (per && gezaehlt && S.ustva[per.key] && Math.abs(diff) > 0.01) b.berichtigung = { per:per.key, label:per.label, diff };
+}
+/* ---------- To-dos ---------- */
+function todoList(){ const L = [];
+  for (const t of SB()) { if (t.aktiv === false || t.erinnern === false) continue;
+    for (const o of sbDue(t)) { if (o.future) continue; const x = sbState(t, o); const id = t.id + '|' + o.key; if (S.dismissed['todo'+id]) continue;
+      if (x.st === 'offen') L.push({ kind:'offen', t, o, id });
+      else if (x.st === 'ohne' && !t.dauerrechnung) L.push({ kind:'ohne', t, o, id, b:x.b }); } }
+  for (const b of S.belege) if (b.berichtigung && !S.dismissed['ber'+b.id]) L.push({ kind:'ber', b, id:b.id });
+  return L.sort((a,c)=>String(a.o?.due||a.b?.datum||'').localeCompare(String(c.o?.due||c.b?.datum||''))); }
+function vTodos(){
+  const L = todoList();
+  const row = x => { if (x.kind === 'ber') { const b = x.b, d = b.berichtigung;
+      return `<div class="item" style="cursor:default;flex-wrap:wrap"><span class="chip c-r">BERICHTIGUNG?</span><span class="t"><b>${esc(b.haendler||'Beleg')} · ${dDE(b.datum)}</b><small>Die Voranmeldung ${esc(d.label)} ist schon als abgegeben markiert. Mit dem nachgereichten Beleg ändert sich die Vorsteuer um ${d.diff>0?'+':''}${eur(d.diff)}. Prüfe, ob eine berichtigte Voranmeldung nötig ist.</small></span>
+        <span class="actions" style="margin:0"><button class="btn sec sm" data-be="${b.id}">Beleg ansehen</button><button class="btn ghost sm" data-todook="ber${b.id}">Erledigt</button></span></div>`; }
+    const t = x.t, o = x.o, m = sbMode(t), late = daysBetween(o.due, today()) > 10;
+    const s = x.kind === 'ohne' ? `Ohne Beleg gebucht mit ${eur(bGross(x.b))}${x.b.vorsteuer?'':', ohne Vorsteuer'}. Der Beleg fehlt noch.`
+      : `Fällig am ${dDE(o.due)}, ${eur(sbGross(t))}. ${m==='aus'?'Zählt noch nicht in der Voranmeldung.':`Zählt vorläufig mit dem Standardwert${m==='vst'?' inklusive Vorsteuer':', ohne Vorsteuer'} in der Voranmeldung.`}`;
+    return `<div class="item" style="cursor:default;flex-wrap:wrap"><span class="chip ${x.kind==='ohne'?'c-n':late?'c-r':'c-y'}">${x.kind==='ohne'?'NACHREICHEN':'BELEG FEHLT'}</span><span class="t"><b>${esc(t.name)} · ${esc(o.label)}</b><small>${esc(s)}</small></span>
+      <span class="actions" style="margin:0"><button class="btn sm" data-sbup="${t.id}|${o.key}">Beleg hochladen</button>${x.kind==='offen'?`<button class="btn sec sm" data-sbask="${t.id}|${o.key}">Andere Optionen</button>`:''}<button class="btn ghost sm" data-todook="todo${x.id}" title="Kein Beleg nötig, nicht mehr erinnern">Kein Beleg nötig</button></span></div>`; };
+  const n = L.filter(x=>x.kind!=='ber').length, nb = L.length - n;
+  return header('Was noch zu tun ist', 'To-dos')
+   + `<div class="card"><div class="head"><div><h2>Fehlende Belege zu Standardkosten</h2><p class="note">Posten, bei denen „An fehlende Belege erinnern“ aus ist (zum Beispiel ein Mietvertrag als Dauerrechnung), erscheinen hier nicht. Lädst du einen Beleg hoch, ordnet die App ihn direkt dem Posten und Monat zu und ersetzt den Standardwert. Kommt der Beleg über Dropbox, E-Mail oder einen Ordner, erledigt sich das To-do, sobald er ausgelesen ist.</p></div></div>
+      <div class="list">${L.map(row).join('') || '<p class="empty">Alles erledigt. Zu allen Standardkosten liegen Belege vor.</p>'}</div></div>`;
+}
+
 const SB = () => (S.standard ||= []);
 const RHY = [['monat','monatlich'],['quartal','vierteljährlich'],['jahr','jährlich']];
 const sbGross = t => r2((t.pos||[]).reduce((a,p)=>a+num(p.brutto),0));
@@ -2296,18 +2330,18 @@ function sbReport(per){ const rows = [];
   for (const t of (S.standard||[])) { if (t.aktiv === false) continue;
     for (const o of sbDue(t)) { if (o.future || !inP(o.due, per)) continue; const x = sbState(t, o); rows.push({ t, o, x, diff: x.b && x.st === 'beleg' ? r2(bGross(x.b) - sbGross(t)) : 0 }); } }
   return rows; }
-const sbBeleg = (t, key) => S.belege.find(b => b.std === t.id && b.stdKey === key);
+const sbBeleg = (t, key) => S.belege.find(b => b.std === t.id && b.stdKey === key && b.quelle !== 'standard') || S.belege.find(b => b.std === t.id && b.stdKey === key);
 function sbState(t, o){ const b = sbBeleg(t, o.key); if (b) return { b, st: b.quelle === 'standard' ? 'ohne' : 'beleg' }; if ((t.skip||{})[o.key]) return { st:'skip' }; return { st: o.future ? 'kommt' : 'offen' }; }
 // passt ein Beleg zu einem Standard? (gleicher Händler, Betrag ±5 %, Datum im Zeitraum)
 function sbMatch(b){ if (b.std) return; const hn = kNorm(b.haendler); if (!hn) return;
   for (const t of SB()) { if (!t.aktiv && t.aktiv !== undefined) continue; const tn = kNorm(t.haendler || t.name); if (!tn || !(hn.includes(tn) || tn.includes(hn))) continue;
-    const o = sbDue(t).filter(o => !sbBeleg(t, o.key)).sort((a,c)=>Math.abs(daysBetween(a.due, b.datum||today())) - Math.abs(daysBetween(c.due, b.datum||today())))[0];
+    const o = sbDue(t).filter(o => { const x = sbBeleg(t, o.key); return !x || x.quelle === 'standard'; }).sort((a,c)=>Math.abs(daysBetween(a.due, b.datum||today())) - Math.abs(daysBetween(c.due, b.datum||today())))[0];
     if (o && Math.abs(daysBetween(o.due, b.datum||today())) <= 45) { b.std = t.id; b.stdKey = o.key; return t; } } }
 function sbApply(b, t){ if (!t) return; if (!b.kategorie) b.kategorie = t.kategorie; if (!bGross(b) && (t.pos||[]).length) b.pos = JSON.parse(JSON.stringify(t.pos)); if (!b.haendler) b.haendler = t.haendler || t.name; if (b.betrieblich == null) { b.betrieblich = true; b.grundBetrieb = ''; } }
 function sbTasks(T){
   for (const t of SB()) { if (t.aktiv === false) continue;
     for (const o of sbDue(t)) { const x = sbState(t, o);
-      if (x.st === 'offen' && t.erinnern !== false) T.push({area:'belege',k:'STANDARD',c: daysBetween(o.due, today()) > 10 ? 'c-r' : 'c-y', id:t.id+o.key, t:`${t.name} · ${o.label}`, s:`Fällig am ${dDE(o.due)}, ${eur(sbGross(t))}. Noch kein Beleg.`, std:{ tid:t.id, key:o.key }});
+      if (x.st === 'offen' && t.erinnern !== false) T.push({area:'todo',k:'STANDARD',c: daysBetween(o.due, today()) > 10 ? 'c-r' : 'c-y', id:t.id+o.key, t:`${t.name} · ${o.label}`, s:`Fällig am ${dDE(o.due)}, ${eur(sbGross(t))}. Noch kein Beleg.`, std:{ tid:t.id, key:o.key }});
       if (x.st === 'beleg' && Math.abs(bGross(x.b) - sbGross(t)) > 0.01 && !S.dismissed['sbd'+x.b.id]) T.push({area:'belege',k:'PRÜFEN',c:'c-y',id:x.b.id,t:`${t.name} · ${o.label}`,s:`Beleg über ${eur(bGross(x.b))}, vorgesehen sind ${eur(sbGross(t))}.`,go:()=>openBeleg(x.b.id),dismiss:'sbd'+x.b.id}); } }
 }
 function sbRow(t){ const due = sbDue(t); const open = due.filter(o => sbState(t,o).st === 'offen').length; const next = due.find(o=>o.future);
@@ -2631,14 +2665,14 @@ function render(){
   let route = (location.hash.slice(1) || 'uebersicht'); if (route === 'vorrat') route = 'belege'; if (route === 'mailbox') route = 'eingang'; const r = NAV.some(n=>n[0]===route) ? route : 'uebersicht';
   if (r === 'eingang') dirLoad().then(() => { if (DIRS && DIRS.length && location.hash === '#eingang' && !UI._dirShown) { UI._dirShown = true; render(); } });
   if (r !== 'rechnungen') UI.rsel = null; if (r !== 'belege') UI.sel = null;
-  const TT = tasks(); const badge = k => k==='belege' ? TT.filter(t=>t.area==='belege').length : k==='rechnungen' ? TT.filter(t=>t.area==='rechnungen').length : k==='eingang' ? EIN().filter(e=>e.status==='offen').length : k==='dubletten' ? DUP().length : 0;
+  const TT = tasks(); const badge = k => k==='belege' ? TT.filter(t=>t.area==='belege').length : k==='rechnungen' ? TT.filter(t=>t.area==='rechnungen').length : k==='eingang' ? EIN().filter(e=>e.status==='offen').length : k==='dubletten' ? DUP().length : k==='todos' ? todoList().length : 0;
   $('#sideLinks').innerHTML = NAV.map(([k,l,d])=>`<a href="#${k}"${k===r?' aria-current="page"':''}>${ico(d)}<span>${tr(l)}</span>${badge(k)?`<span class="badge">${badge(k)}</span>`:''}</a>`).join('');
   const nv = k => NAV.find(n=>n[0]===k); const tb = [nv('uebersicht'),nv('belege'),null,nv('rechnungen'),nv('ust')];
   $('#tabbar').innerHTML = tb.map(n=> n ? `<a href="#${n[0]}"${n[0]===r?' aria-current="page"':''}>${ico(n[2],22)}<span>${n[0]==='uebersicht'?tr('Start'):tr(n[1]).split(' ')[0]}</span>${badge(n[0])?`<span class="badge">${badge(n[0])}</span>`:''}</a>` : `<a class="fab" href="#eingang" aria-label="Hochladen und scannen"${r==='eingang'?' aria-current="page"':''}>${ico(CAM,26)}</a>`).join('');
   $('#brandFirm').textContent = (P().firma || curT().name || 'Prototyp') + (curT().test ? ' · Testdaten' : '');
   $('#saveState').title = 'Version ' + KVER; $('#saveState').dataset.ver = KVER;
   $('#saveState').innerHTML = esc(storeOk ? (S.lastBackup ? `Gesichert am ${dDE(S.lastBackup)}` : 'Lokal gespeichert, noch keine Sicherung') : 'Speicher nicht verfügbar') + `<br>Version ${KVER}` + (NEWVER ? ` · <button type="button" class="btn sm" data-act="reload" style="margin-top:6px">Neue Version laden</button>` : '');
-  const views = { uebersicht:vUebersicht, belege:vBelege, eingang:vEingang, dubletten:vDubletten, rechnungen:vRechnungen, kunden:vKunden, ust:vUst, export:vExport, stammdaten:vStammdaten, einstellungen:vEinstellungen };
+  const views = { uebersicht:vUebersicht, belege:vBelege, eingang:vEingang, dubletten:vDubletten, todos:vTodos, rechnungen:vRechnungen, kunden:vKunden, ust:vUst, export:vExport, stammdaten:vStammdaten, einstellungen:vEinstellungen };
   let html = views[r]();
   if (!storeOk) html = `<div class="warn">Dieser Browser erlaubt hier keinen dauerhaften Speicher. Deine Eingaben gehen beim Schließen verloren. Lade vorher unter „Export &amp; Sicherung“ eine Sicherung herunter.</div>` + html;
   $('#view').innerHTML = html;
@@ -2663,6 +2697,8 @@ document.addEventListener('click', async e => {
     rows.splice(+ds.ktdel, 1); ktApply(rows); return render(); }
   if (ds.ref) { UI.reFilter = ds.ref; return render(); }
   if (ds.sb) return openStd(ds.sb);
+  if (ds.todook) { S.dismissed[ds.todook] = true; save(); return render(); }
+  if (ds.sbask) { const [tid,key] = ds.sbask.split('|'); return sbAsk(tid, key); }
   if (ds.sbup) { const [tid,key] = ds.sbup.split('|'); UI.pendingStd = { tid, key }; closeDlg(); return $('#fUp').click(); }
   if (ds.sbno) { const [tid,key] = ds.sbno.split('|'); const b = sbNoReceipt(tid, key); render(); closeDlg(); return toast(`${b.haendler} ohne Beleg gebucht${b.vorsteuer?'':', ohne Vorsteuer'}.`); }
   if (ds.sbskip) { const [tid,key] = ds.sbskip.split('|'); const t = SB().find(x=>x.id===tid); (t.skip ||= {})[key] = true; save(); closeDlg(); render(); return toast('Übersprungen.'); }

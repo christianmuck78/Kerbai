@@ -16,6 +16,7 @@ Alle Daten bleiben lokal im Browser (IndexedDB). Läuft als Claude-Artefakt; Cla
   - automatischer Zuschnitt auf die Belegkanten, Drehen, Licht- und Kontrastausgleich
   - Erkennung doppelter Scans
 - Arbeitsvorrat: bestätigen, nachtragen, Doppelbelege, Standardbelege (Miete, Abos …)
+- To-dos: fehlende Belege zu Standardkosten je Monat, direkt hochladen, Hinweis auf Berichtigung bei abgegebener Voranmeldung
 - Umsatzsteuer-Voranmeldung: Werte für ELSTER, Ausfüllhilfe, welche Belege in die Vorsteuer zählen
 - Ausgangsrechnungen: eigenes PDF hochladen → Prüfung gegen Kundenstamm → ZUGFeRD (PDF/A-3b) bzw. XRechnung 3.0
 - Vorlage aus 2–6 alten Rechnungen lernen und neue Rechnungen im eigenen Design schreiben
