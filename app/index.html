@@ -178,7 +178,7 @@ const katKonto = k => (KATS().find(x=>x[0]===k)||[])[1] || '';
 const DV = () => (S.datev ||= {});
 const DVDEF = () => P().skr === 'SKR04' ? { e19:'4400', e7:'4300' } : { e19:'8400', e7:'8300' };
 const dv = k => { const v = DV()[k]; return (v != null && v !== '') ? v : (DVDEF()[k] || (k==='wj' ? '01.01.' : k==='sklen' ? '4' : '')); };
-const KVER = '2026-12-28.14';
+const KVER = '2026-12-28.15';
 let NEWVER = '';
 async function verCheck(){ if (window.claude || !/^https?:$/.test(location.protocol)) return; try { const t = await (await fetch(location.pathname + '?v=' + Date.now(), { cache:'no-store' })).text(); const m = t.match(/const KVER = '([^']+)'/);
     if (m && m[1] !== KVER && m[1] !== NEWVER) { NEWVER = m[1]; render(); toastAct('Es gibt eine neue Version der App.', 'Jetzt laden', () => location.reload()); } } catch(_){} }
@@ -298,7 +298,7 @@ function tasks(){
   }
   const seen = {};
   for (const b of S.belege) { if (!bGross(b)) continue; const key = bGross(b).toFixed(2) + '|' + (b.haendler||'').toLowerCase().slice(0,8);
-    const o = seen[key]; if (o && Math.abs(daysBetween(o.datum||today(), b.datum||today())) < 40 && !S.dismissed['dup'+b.id]) T.push({area:'belege',k:'PRÜFEN',c:'c-y',id:b.id,t:`${b.haendler||'Beleg'}, ${eur(bGross(b))}`,s:`Möglicher Doppelbeleg zu ${dDE(o.datum)}.`,go:()=>openBeleg(b.id),dismiss:'dup'+b.id}); seen[key] = b; }
+    const o = seen[key]; if (o && !dupDiff(o, b) && (Math.abs(daysBetween(o.datum||today(), b.datum||today())) <= 3 || (!lzOf(o) && !lzOf(b) && String(o.datum).slice(0,7) === String(b.datum).slice(0,7))) && !S.dismissed['dup'+b.id] && !S.dismissed['dup'+o.id]) T.push({area:'belege',k:'PRÜFEN',c:'c-y',id:b.id,t:`${b.haendler||'Beleg'}, ${eur(bGross(b))}`,s:`Möglicher Doppelbeleg zu ${dDE(o.datum)}.`,go:()=>openBeleg(b.id),dismiss:'dup'+b.id}); seen[key] = b; }
   for (const r of S.rechnungen) if (!r.bezahltAm && r.faellig && r.faellig < today()) T.push({area:'rechnungen',k:'ZAHLUNG',c:'c-r',id:r.id,t:`${r.nummer} an ${r.kunde}`,s:`Seit ${daysBetween(r.faellig,today())} Tagen fällig, kein Zahlungseingang eingetragen.`,go:()=>openReAny(r.id)});
   for (const r of S.rechnungen) if (r.quelle==='pdf') { const ne = eChecks(r).E.length; if (ne) T.push({area:'rechnungen',k:'FEHLER',c:'c-r',id:r.id,t:`${r.nummer||'ohne Nummer'} an ${r.kunde||'?'}`,s:`${ne} ${ne===1?'Punkt muss':'Punkte müssen'} geklärt oder akzeptiert werden.`,go:()=>openReAny(r.id)}); else if (r.ungeprueft) T.push({area:'rechnungen',k:'PRÜFEN',c:'c-y',id:r.id,t:`${r.nummer||'ohne Nummer'} an ${r.kunde||'?'}`,s:'Neu angelegt. Bitte mit dem Original vergleichen und speichern.',go:()=>openReAny(r.id)}); }
   for (const r of S.rechnungen) if (r.quelle==='pdf' && !r.zugferdAm && !r.ungeprueft && !eChecks(r).E.length) T.push({area:'rechnungen',k:'E-RECHNUNG',c:'c-y',id:r.id,t:`${r.nummer} an ${r.kunde}`,s:'Hochgeladen, aber noch keine E-Rechnung erzeugt.',go:()=>openReAny(r.id)});
@@ -348,9 +348,10 @@ async function readWithClaude(blob, noCache, ocrText){
   const cats = KATS().map(k=>k[0]).join(', ');
   const prompt = `Du liest einen deutschen Beleg (Kassenbon oder Rechnung) für die Buchhaltung eines kleinen Unternehmens aus.${ocrText ? ' Du bekommst nicht das Bild, sondern den Text, den eine Texterkennung auf dem Gerät daraus gelesen hat. Er kann Lesefehler und verrutschte Zeilen enthalten. Bankdaten wurden entfernt.' : ''}
 Antworte NUR mit JSON in genau dieser Form:
-{"lesbar":true,"haendler":"","belegnummer":"","datum":"YYYY-MM-DD","positionen":[{"satz":19,"brutto":0.00}],"kategorie":"","begruendung":"","betrieblich":"sicher|unsicher|privat","grund_betrieb":"","vorsteuer_abziehbar":true,"steuernummer_auf_beleg":true,"hinweise":""${ocrText ? '' : ',"drehung":0,"rahmen":{"x0":0,"y0":0,"x1":1,"y1":1}'}}
+{"lesbar":true,"haendler":"","belegnummer":"","datum":"YYYY-MM-DD","leistung_von":"YYYY-MM-DD","leistung_bis":"YYYY-MM-DD","positionen":[{"satz":19,"brutto":0.00}],"kategorie":"","begruendung":"","betrieblich":"sicher|unsicher|privat","grund_betrieb":"","vorsteuer_abziehbar":true,"steuernummer_auf_beleg":true,"hinweise":""${ocrText ? '' : ',"drehung":0,"rahmen":{"x0":0,"y0":0,"x1":1,"y1":1}'}}
 Regeln:
 - belegnummer: Rechnungs-, Bon- oder Belegnummer, wie sie auf dem Beleg steht (leer, wenn keine).
+- leistung_von/leistung_bis: Leistungs- oder Abrechnungszeitraum, wenn auf dem Beleg angegeben (z. B. "Leistungszeitraum 01.11.–30.11.", "Abrechnungszeitraum November 2026", "Billing period"). Bei einem Monat erster und letzter Tag des Monats. Leer, wenn nichts angegeben ist.
 - positionen: je Steuersatz (19, 7 oder 0) die Bruttosumme in Euro als Zahl. Summe = Gesamtbetrag.
 - kategorie: genau eine aus: ${cats}.
 - begruendung: ein kurzer Satz, warum diese Kategorie.
@@ -891,7 +892,8 @@ async function einView(id){ const e = EIN().find(x=>x.id===id); if (!e) return;
   const el = $('#einBig'); if (el) el.innerHTML = pg ? pagesHtml('ein'+id, pg.pages, pg.total) : '<p class="note">Keine Vorschau vorhanden.</p>'; }
 function einAdd(o){ const e = { id:uid(), at:today(), ts:Date.now(), status:'erledigt', ...o }; EIN().push(e); if (EIN().length > 200) { const old = EIN().filter(x=>x.status!=='offen').sort((a,b)=>(a.ts||0)-(b.ts||0))[0]; if (old) einDel(old); } return e; }
 function einDel(e){ S.eingang = EIN().filter(x=>x!==e); getImg('in_'+e.id).then(u => { if (u) Object.defineProperty(e, '_url', { value:u, enumerable:false, configurable:true }); delImg('in_'+e.id).catch(()=>{}); }); delImg('inth_'+e.id).catch(()=>{}); }
-async function einBeleg(e, f){ const n = S.belege.length; await handlePhoto(f, 'upload'); const b = S.belege.length > n ? S.belege[S.belege.length-1] : null; if (b && e.hash) b.fhash = e.hash; e.typ = 'beleg'; e.status = 'erledigt'; e.ref = b ? b.id : ''; save(); }
+async function einBeleg(e, f){ const n = S.belege.length; await handlePhoto(f, 'upload'); const b = S.belege.length > n ? S.belege[S.belege.length-1] : null; if (b && e.hash) b.fhash = e.hash; e.typ = 'beleg'; e.status = 'erledigt'; e.ref = b ? b.id : '';
+  if (b && !b.lvon && isPdf(f)) { try { const t = await pdfText(new Uint8Array(await f.arrayBuffer())); const lz = lzLocal(t.text); if (lz) { b.lvon = lz.von; b.lbis = lz.bis; } } catch(_){} } save(); }
 const TRANK = ['FEHLER','PRÜFEN','NEU SCANNEN','BESTÄTIGEN','NACHTRAGEN','STANDARD','ZAHLUNG','E-RECHNUNG'];
 function pruefCard(area, title){ const T = tasks().filter(t=>t.area===area).sort((a,b)=>TRANK.indexOf(a.k)-TRANK.indexOf(b.k)); if (!T.length) return '';
   const open = UI['pc_'+area] || T.length <= 5, list = open ? T : T.slice(0,5);
@@ -1149,6 +1151,7 @@ async function batchGo(nocache){
 }
 function applyRead(b, r){
   b.haendler = r.haendler || b.haendler; if (r.belegnummer) b.belegnr = String(r.belegnummer).trim().slice(0,40); if (/^\d{4}-\d{2}-\d{2}$/.test(r.datum||'')) b.datum = r.datum;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(r.leistung_von||'')) { b.lvon = r.leistung_von; b.lbis = /^\d{4}-\d{2}-\d{2}$/.test(r.leistung_bis||'') ? r.leistung_bis : r.leistung_von; }
   if (Array.isArray(r.positionen) && r.positionen.length) b.pos = r.positionen.map(p=>({satz:[19,7,0].includes(+p.satz)?+p.satz:19, brutto:r2(num(p.brutto))})).filter(p=>p.brutto);
   if (KATS().some(k=>k[0]===r.kategorie)) b.kategorie = r.kategorie; b.begruendung = r.begruendung||'';
   b.betrieblich = r.betrieblich === 'sicher' ? true : r.betrieblich === 'privat' ? false : null; b.grundBetrieb = r.grund_betrieb||'';
@@ -1184,7 +1187,7 @@ function dupFind(h){ if (!h) return null;
   return null; }
 // alle Angaben identisch (mit Belegnummer bzw. Rechnungsnummer), oder gleiche Datei
 const posSig = x => positions(x).map(p => (+p.satz||0) + ':' + num(p.brutto).toFixed(2)).sort().join(',');
-const bSig = b => { const nr = normNr(b.belegnr), h = String(b.haendler||'').toLowerCase().replace(/[^a-zäöüß0-9]/g,''); return nr.length >= 3 && h && b.datum && bGross(b) ? [h, b.datum, nr, posSig(b)].join('|') : ''; };
+const bSig = b => { const nr = normNr(b.belegnr), h = String(b.haendler||'').toLowerCase().replace(/[^a-zäöüß0-9]/g,''); return nr.length >= 3 && h && b.datum && bGross(b) ? [h, b.datum, nr, posSig(b), b.lvon||''].join('|') : ''; };
 const rSig = r => { const nr = normNr(r.nummer); return nr.length >= 3 && r.datum ? [nr, flat(r.kunde), r.datum, rNet(r).toFixed(2), rTax(r).toFixed(2)].join('|') : ''; };
 let DUPMOVED = 0;
 function dupSweep(){ let n = 0;
@@ -1220,7 +1223,7 @@ function dupSimilar(){ const out = [], used = new Set();
     const [neu, alt] = String(b.created||'') >= String(d.o.created||'') ? [b, d.o] : [d.o, b]; out.push({ b: neu, o: alt, why: d.why }); used.add(b.id); used.add(d.o.id); }
   return out; }
 async function dupCheck(){ UI.dupBusy = true; render(); let nf = 0, nd = 0;
-  try { nf = await dupBackfill(true); nd = dupSweep(); save(); } finally { UI.dupBusy = false; }
+  try { nf = await dupBackfill(true); await lzBackfill().catch(()=>0); nd = dupSweep(); save(); } finally { UI.dupBusy = false; }
   const ns = dupSimilar().length; UI.dupRes = { at: new Date().toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'}), n: nf + nd, ns }; render();
   toast(nf + nd ? `${nf + nd} Dublette${nf+nd===1?'':'n'} aussortiert.${ns ? ` ${ns} mögliche zum Prüfen.` : ''}` : ns ? `Keine 1:1-Dubletten. ${ns} mögliche zum Prüfen.` : 'Keine Dubletten gefunden.'); }
 function dupMove(id, ofId){ const b = S.belege.find(x=>x.id===id), o = S.belege.find(x=>x.id===ofId); if (!b) return;
@@ -1242,9 +1245,13 @@ function vDubletten(){ const L = DUP().slice().reverse();
 /* Doppelte Scans erkennen */
 const normNr = v => String(v||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
 const normH = v => String(v||'').toLowerCase().replace(/[^a-zäöüß0-9]/g,'').slice(0,5);
+// klar verschieden: anderer Leistungszeitraum oder andere Belegnummer → keine Dublette
+function lzOf(b){ return b.lvon ? (b.lvon.slice(0,7) + '|' + (b.lbis||b.lvon).slice(0,7)) : ''; }
+function dupDiff(a, b){ const la = lzOf(a), lb = lzOf(b); if (la && lb && la !== lb) return true;
+  const na = normNr(a.belegnr), nb = normNr(b.belegnr); return na.length >= 3 && nb.length >= 3 && na !== nb; }
 function dupOf(b){
   if (!b || S.dismissed['dup'+b.id]) return null; const g = bGross(b), nr = normNr(b.belegnr), h = normH(b.haendler);
-  for (const o of S.belege) { if (o.id === b.id || READING.has(o.id)) continue;
+  for (const o of S.belege) { if (o.id === b.id || READING.has(o.id) || dupDiff(b, o)) continue;
     if (nr.length >= 4 && nr === normNr(o.belegnr) && (!h || !normH(o.haendler) || h === normH(o.haendler))) return { o, why:'gleiche Belegnummer' };
     if (g && Math.abs(g - bGross(o)) < 0.01 && b.datum && o.datum && Math.abs(daysBetween(b.datum, o.datum)) <= 3 && (b.datum === o.datum || (h && h === normH(o.haendler)))) return { o, why:'gleicher Betrag und gleiches Datum' };
   }
@@ -1338,6 +1345,7 @@ async function openBeleg(id, msg=''){
     <form id="bform" class="form">
       <label>Händler<input id="b_h" value="${esc(b.haendler)}"></label>
       <label>Datum<input id="b_d" type="date" value="${esc(b.datum)}"></label>
+      <label>Leistungszeitraum von<input id="b_lv" type="date" value="${esc(b.lvon||'')}"></label><label>bis<input id="b_lb" type="date" value="${esc(b.lbis||'')}"></label>
       <label class="wide">Kategorie<select id="b_k"><option value="">bitte wählen</option>${(b.kategorie && !KATS().some(x=>x[0]===b.kategorie) ? [[b.kategorie,'']] : []).concat(KATS()).map(([k,a])=>`<option value="${esc(k)}"${b.kategorie===k?' selected':''}>${esc(k)} · ${a?(P().skr==='SKR04'?'SKR04 ':'SKR03 ')+esc(a):'nicht in der Kontenliste'}</option>`).join('')}</select>${b.begruendung?`<small class="note">Vorschlag von Claude: ${esc(b.begruendung)}</small>`:''}</label>
       <div class="wide"><p style="font-size:13px;color:var(--mut);margin-bottom:4px">Beträge brutto je Steuersatz</p><div id="posBox" class="list">${pos.map((p,i)=>posRow(p,i)).join('')}</div><button type="button" class="btn ghost sm" data-act="addpos">+ Steuersatz hinzufügen</button></div>
       <label class="wide" id="anlassBox" ${b.kategorie==='Bewirtung'?'':'hidden'}>Anlass und Teilnehmer (Pflicht bei Bewirtung)<input id="b_a" value="${esc(b.anlass||'')}" placeholder="z. B. Projektbesprechung, mit A. Lenz"></label>
@@ -1359,7 +1367,7 @@ async function openBeleg(id, msg=''){
 }
 function posRow(p,i){ return `<div class="pos" data-pos="${i}"><label>Brutto<input class="p_b" inputmode="decimal" value="${p.brutto?String(num(p.brutto).toFixed(2)).replace('.',','):''}" placeholder="0,00"></label><label>Satz<select class="p_s">${[19,7,0].map(s=>`<option value="${s}"${num(p.satz)===s?' selected':''}>${s} %</option>`).join('')}</select></label><button type="button" class="btn ghost sm" data-act="delpos" aria-label="Zeile entfernen">✕</button></div>`; }
 function readPos(){ return [...document.querySelectorAll('#posBox .pos')].map(r=>({brutto:r2(num(r.querySelector('.p_b').value)), satz:+r.querySelector('.p_s').value})).filter(p=>p.brutto); }
-function saveBelegForm(id){ const b = S.belege.find(x=>x.id===id); if (!b) return; b.haendler=$('#b_h').value.trim(); b.datum=$('#b_d').value; b.kategorie=$('#b_k').value; b.pos=readPos(); b.anlass=$('#b_a').value; b.notiz=$('#b_n').value; const sv = $('#b_std') ? $('#b_std').value : b.std||''; if (sv !== (b.std||'')) { if (!sv) { delete b.std; delete b.stdKey; } else { const t = SB().find(x=>x.id===sv); const o = sbDue(t).filter(o=>!sbBeleg(t,o.key)).sort((a,c)=>Math.abs(daysBetween(a.due,b.datum||today()))-Math.abs(daysBetween(c.due,b.datum||today())))[0]; b.std = sv; b.stdKey = o ? o.key : ''; } } save(); }
+function saveBelegForm(id){ const b = S.belege.find(x=>x.id===id); if (!b) return; b.haendler=$('#b_h').value.trim(); b.datum=$('#b_d').value; if ($('#b_lv')) { b.lvon = $('#b_lv').value; b.lbis = $('#b_lb').value || b.lvon; } b.kategorie=$('#b_k').value; b.pos=readPos(); b.anlass=$('#b_a').value; b.notiz=$('#b_n').value; const sv = $('#b_std') ? $('#b_std').value : b.std||''; if (sv !== (b.std||'')) { if (!sv) { delete b.std; delete b.stdKey; } else { const t = SB().find(x=>x.id===sv); const o = sbDue(t).filter(o=>!sbBeleg(t,o.key)).sort((a,c)=>Math.abs(daysBetween(a.due,b.datum||today()))-Math.abs(daysBetween(c.due,b.datum||today())))[0]; b.std = sv; b.stdKey = o ? o.key : ''; } } save(); }
 
 function openRechnung(id){
   const r = id ? S.rechnungen.find(x=>x.id===id) : { id:'', nummer: nextNo(today(), ''), kunde:'', datum:today(), faellig: iso(new Date(Date.now()+14*864e5)), netto19:'', netto7:'', netto0:'', bezahltAm:'', weg:'' };
@@ -2279,6 +2287,30 @@ function sbReplace(b, t){ if (b.quelle === 'standard' || !b.stdKey) return;
   const per = o ? period(ustKind(), o.due) : null; const diff = r2((b.vorsteuer===false ? 0 : bTax(b)) - vorher);
   if (per && gezaehlt && S.ustva[per.key] && Math.abs(diff) > 0.01) b.berichtigung = { per:per.key, label:per.label, diff };
 }
+/* Leistungszeitraum ohne Claude aus dem Belegtext */
+const MON = {jan:1,januar:1,january:1,feb:2,februar:2,february:2,'mär':3,mrz:3,mar:3,'märz':3,maerz:3,march:3,apr:4,april:4,mai:5,may:5,jun:6,juni:6,june:6,jul:7,juli:7,july:7,aug:8,august:8,sep:9,sept:9,september:9,okt:10,oct:10,oktober:10,october:10,nov:11,november:11,dez:12,dec:12,dezember:12,december:12};
+function lzLocal(text){ const T = String(text||'').replace(/\s+/g,' ');
+  const last = (y,m) => new Date(y, m, 0).getDate(); const ymd = (y,m,d) => `${y}-${pad(m)}-${pad(d)}`; const Y = y => (+y < 100 ? 2000 + +y : +y);
+  const KEY = /(leistungs(?:zeitraum|datum|monat)|abrechnungs(?:zeitraum|monat)|rechnungs(?:zeitraum|monat)|zeitraum|billing\s*period|service\s*period|period|abo(?:nnement)?(?:zeitraum)?|laufzeit|für\s+den\s+monat|monat)\s*:?\s*/ig;
+  let m; while ((m = KEY.exec(T))) { const w = T.slice(m.index + m[0].length, m.index + m[0].length + 60);
+    let x = w.match(/^(?:vom\s*|from\s*)?(\d{1,2})\.(\d{1,2})\.(\d{2,4})?\s*(?:-|–|bis|to|until)\s*(\d{1,2})\.(\d{1,2})\.(\d{2,4})/i);
+    if (x) { const y2 = Y(x[6]), y1 = x[3] ? Y(x[3]) : y2; return { von: ymd(y1,+x[2],+x[1]), bis: ymd(y2,+x[5],+x[4]) }; }
+    x = w.match(/^(?:vom\s*|from\s*)?(\d{4})-(\d\d)-(\d\d)\s*(?:-|–|bis|to)\s*(\d{4})-(\d\d)-(\d\d)/i); if (x) return { von:`${x[1]}-${x[2]}-${x[3]}`, bis:`${x[4]}-${x[5]}-${x[6]}` };
+    x = w.match(/^(?:vom\s*|from\s*)?([a-zäöü]{3,9})\.?\s+(\d{1,2}),?\s+(\d{4})\s*(?:-|–|to|until|bis)\s*([a-zäöü]{3,9})\.?\s+(\d{1,2}),?\s+(\d{4})/i);
+    if (x && MON[x[1].toLowerCase()] && MON[x[4].toLowerCase()]) return { von: ymd(+x[3], MON[x[1].toLowerCase()], +x[2]), bis: ymd(+x[6], MON[x[4].toLowerCase()], +x[5]) };
+    x = w.match(/^([a-zäöü]{3,9})\.?\s+(\d{4})/i); if (x && MON[x[1].toLowerCase()]) { const mo = MON[x[1].toLowerCase()], y = +x[2]; return { von: ymd(y,mo,1), bis: ymd(y,mo,last(y,mo)) }; }
+    x = w.match(/^(\d{1,2})\s*\/\s*(\d{4})/); if (x && +x[1] >= 1 && +x[1] <= 12) { const mo = +x[1], y = +x[2]; return { von: ymd(y,mo,1), bis: ymd(y,mo,last(y,mo)) }; }
+    x = w.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})/); if (x && /datum/i.test(m[1])) { const d = ymd(+x[3],+x[2],+x[1]); return { von:d, bis:d }; } }
+  return null; }
+// vorhandene Belege: Leistungszeitraum aus der gespeicherten PDF nachtragen (lokal, ohne Claude)
+async function lzBackfill(){ let n = 0;
+  for (const e of EIN()) { if (e.typ !== 'beleg' || !e.ref) continue; const b = S.belege.find(x=>x.id===e.ref); if (!b || b.lvon || b.lzChecked) continue;
+    b.lzChecked = true; try { const u = await getImg('in_'+e.id); if (!u || !/^data:application\/pdf/.test(u)) continue;
+      const t = await pdfText(new Uint8Array(await (await dataUrlToBlob(u)).arrayBuffer())); const lz = lzLocal(t.text); if (lz) { b.lvon = lz.von; b.lbis = lz.bis; n++; }
+      if (!b.belegnr) { const nr = (t.text.match(/(?:rechnungs?-?\s*(?:nr|nummer)|invoice\s*(?:no|number|#)|beleg-?\s*nr)\.?\s*:?\s*#?\s*([A-Z0-9][A-Z0-9\-\/_.]{2,30})/i)||[])[1]; if (nr && /\d/.test(nr)) b.belegnr = nr; } } catch(_){} }
+  // aussortierte Dubletten mit anderem Leistungszeitraum zurückholen
+  for (const d of DUP().slice()) { if (d.kind !== 'beleg' || !d.item) continue; const o = S.belege.find(x=>x.id===d.of?.id); if (o && dupDiff(d.item, o)) { S.dubletten = DUP().filter(x=>x!==d); S.belege.push(d.item); S.dismissed['dupx'+d.item.id] = true; n++; } }
+  if (n) { save(); render(); } return n; }
 /* ---------- To-dos ---------- */
 function todoList(){ const L = [];
   for (const t of SB()) { if (t.aktiv === false || t.erinnern === false) continue;
@@ -3014,7 +3046,7 @@ $('#fRestore').addEventListener('change', async e => {
 addEventListener('hashchange', () => { closeDlg(); render(); window.scrollTo(0,0); });
 addEventListener('claude:export', e => e.detail.setRows && e.detail.setRows('#view', S.belege.map(b=>({Datum:b.datum,Händler:b.haendler,Kategorie:b.kategorie,Brutto:de2(bGross(b))}))));
 
-load().then(async ()=>{ setTimeout(() => dupBackfill().catch(()=>{}), 1200); setTimeout(() => ansBackfill().catch(()=>{}), 2500); setTimeout(verCheck, 5000); setInterval(verCheck, 10 * 60e3); document.addEventListener('visibilitychange', () => { if (!document.hidden) verCheck(); }); await dbxTokLoad(); await dbxBoot(); if (DBXTOK && DBX().folders.length && !window.claude) setTimeout(() => dbxScan(true), 1500); applySettings(); if (!S.profile.zeitraum) Object.assign(S.profile, { status:S.profile.status||'regel', zeitraum:'quartal', versteuerung:'ist', skr:'SKR03' }); render(); });
+load().then(async ()=>{ setTimeout(() => dupBackfill().catch(()=>{}), 1200); setTimeout(() => ansBackfill().catch(()=>{}), 2500); setTimeout(() => lzBackfill().catch(()=>{}), 4000); setTimeout(verCheck, 5000); setInterval(verCheck, 10 * 60e3); document.addEventListener('visibilitychange', () => { if (!document.hidden) verCheck(); }); await dbxTokLoad(); await dbxBoot(); if (DBXTOK && DBX().folders.length && !window.claude) setTimeout(() => dbxScan(true), 1500); applySettings(); if (!S.profile.zeitraum) Object.assign(S.profile, { status:S.profile.status||'regel', zeitraum:'quartal', versteuerung:'ist', skr:'SKR03' }); render(); });
 }
 </script>
 </body>
