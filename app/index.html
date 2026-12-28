@@ -178,7 +178,7 @@ const katKonto = k => (KATS().find(x=>x[0]===k)||[])[1] || '';
 const DV = () => (S.datev ||= {});
 const DVDEF = () => P().skr === 'SKR04' ? { e19:'4400', e7:'4300' } : { e19:'8400', e7:'8300' };
 const dv = k => { const v = DV()[k]; return (v != null && v !== '') ? v : (DVDEF()[k] || (k==='wj' ? '01.01.' : k==='sklen' ? '4' : '')); };
-const KVER = '2026-12-28.20';
+const KVER = '2026-12-28.21';
 let NEWVER = '';
 async function verCheck(){ if (window.claude || !/^https?:$/.test(location.protocol)) return; try { const t = await (await fetch(location.pathname + '?v=' + Date.now(), { cache:'no-store' })).text(); const m = t.match(/const KVER = '([^']+)'/);
     if (m && m[1] !== KVER && m[1] !== NEWVER) { NEWVER = m[1]; render(); toastAct('Es gibt eine neue Version der App.', 'Jetzt laden', () => location.reload()); } } catch(_){} }
@@ -663,6 +663,10 @@ function vVorrat(){
     `<div class="card"><p class="note">Ein Zeitraum lässt sich erst sauber abschließen, wenn hier nichts mehr offen ist. Unsichere Einschätzungen landen hier zur Bestätigung.</p>
     <div class="list">${T.map(taskRow).join('') || '<p class="empty">✓ Alles erledigt.</p>'}</div></div>`;
 }
+function sbCard(body){ const n = SB().length, open = !!ST().sbOpen;
+  const fehlt = SB().reduce((a,t)=> a + (t.aktiv===false ? 0 : sbDue(t).filter(o => sbState(t,o).st === 'offen').length), 0);
+  return `<div class="card"><div class="head"><button type="button" class="btn ghost" data-act="sbtoggle" aria-expanded="${open}" style="padding-left:0;font-size:17px;font-weight:700">${open?'▾':'▸'} Standardbelege · ${n}</button>
+    ${fehlt?`<span class="chip c-y">● ${fehlt} ohne Beleg</span>`:n?'<span class="chip c-g">✓ aktuell</span>':''}<span style="flex:1"></span><button class="btn sec sm" data-act="newsb">+ Standardbeleg</button></div>${open ? body : ''}</div>`; }
 function selList(){ const f = UI.belegFilter.toLowerCase(); return S.belege.filter(b => inZb(b) && (!f || [b.haendler,b.kategorie,b.datum].join(' ').toLowerCase().includes(f))); }
 function selBar(){ if (!S.belege.length) return ''; if (!UI.sel) return `<div style="display:flex;justify-content:flex-end"><button type="button" class="btn ghost sm" data-act="selon">Mehrere auswählen</button></div>`;
   const n = UI.sel.size, all = selList().length && selList().every(b=>UI.sel.has(b.id));
@@ -914,14 +918,12 @@ function vBelege(){
   const list = selList().sort((a,b)=>(b.datum||'').localeCompare(a.datum||''));
   const ohneD = zrPer() ? list.filter(b=>!b.datum).length : 0;
   return header(`${S.belege.length} Belege`, 'Belege', `<a class="btn" href="#eingang">${ico(CAM)}Scannen oder hochladen</a><button class="btn ghost" data-act="new">Ohne Bild erfassen</button>${window.claude ? '<button class="btn ghost" data-act="paketread">Paket von GitHub auslesen</button>' : ''}`)
-   + zrBar() + waitBox() + (DUP().length ? `<div class="card" style="padding:10px 14px">${dupLink()}</div>` : '') + pruefCard('belege', 'Belege zu prüfen') + `<div class="card"><div class="head"><h2>Standardbelege · ${SB().length}</h2><button class="btn sec sm" data-act="newsb">+ Standardbeleg</button></div>
-        <p class="note">Wiederkehrende Kosten wie Miete, Telefon oder Software-Abos. Die App erinnert, wenn der Beleg des Monats fehlt, ordnet neue Belege automatisch zu und vergleicht den Betrag. Fehlt ein Beleg, lädst du ihn hoch oder buchst ohne Beleg.</p>
-        <div class="list">${SB().map(sbRow).join('') || '<p class="empty">Noch keine Standardbelege. Leg einen an, oder öffne einen Beleg und tippe „Als Standardbeleg merken“.</p>'}</div></div>
-      <div class="card"><label>Suchen<input id="bSearch" type="search" value="${esc(UI.belegFilter)}" placeholder="Händler, Kategorie oder Datum"></label>
+   + zrBar() + waitBox() + pruefCard('belege', 'Belege zu prüfen') + sbCard(`<p class="note">Wiederkehrende Kosten wie Miete, Telefon oder Software-Abos. Die App erinnert, wenn der Beleg des Monats fehlt, ordnet neue Belege automatisch zu und vergleicht den Betrag. Fehlt ein Beleg, lädst du ihn hoch oder buchst ohne Beleg.</p>
+        <div class="list">${SB().map(sbRow).join('') || '<p class="empty">Noch keine Standardbelege. Leg einen an, oder öffne einen Beleg und tippe „Als Standardbeleg merken“.</p>'}</div>`) + `<div class="card"><label>Suchen<input id="bSearch" type="search" value="${esc(UI.belegFilter)}" placeholder="Händler, Kategorie oder Datum"></label>
       <div id="bSel">${selBar()}</div>
       ${ohneD?`<div class="warn">${ohneD} Beleg${ohneD===1?'':'e'} ohne Datum ${ohneD===1?'steht':'stehen'} in jedem Zeitraum mit in der Liste. Trag das Datum am Beleg nach.</div>`:''}
       <div class="list" id="bList">${list.map(beRow).join('') || '<p class="empty">Noch keine Belege. Fotografiere einen Beleg oder lade eine Datei hoch.</p>'}</div></div>
-      <p class="note">Hinweis: Den Belegeingang per E-Mail-Postfach und aus Dropbox gibt es in diesem Prototyp noch nicht.</p>`;
+      ${DUP().length ? `<div class="card" style="padding:10px 14px">${dupLink()}</div>` : ''}`;
 }
 function reList(){ const fl = UI.reFilter; return S.rechnungen.filter(r => (!r.datum || inZ(r.datum)) && (fl==='alle' || (fl==='offen' ? !r.bezahltAm : !!r.bezahltAm))); }
 function rselBar(list){ if (!S.rechnungen.length) return ''; if (!UI.rsel) return `<div style="display:flex;justify-content:flex-end"><button type="button" class="btn ghost sm" data-act="rselon">Mehrere auswählen</button></div>`;
@@ -2919,6 +2921,7 @@ document.addEventListener('click', async e => {
       for (const inp of $$('.up_d')) { const r = S.rechnungen.find(x=>x.id===inp.dataset.id); if (!r) continue; const d = inp.value || (sel.has(r.id) ? bulk : ''); if (d) { r.bezahltAm = d; n++; } }
       if (!n) return toast(sel.size && !bulk ? 'Bitte ein Datum für die ausgewählten Rechnungen wählen.' : 'Bitte ein Zahlungsdatum eintragen.');
       save(); render(); return toast(`Zahlung bei ${n} Rechnung${n===1?'':'en'} eingetragen.`); }
+    case 'sbtoggle': { ST().sbOpen = !ST().sbOpen; save(); return render(); }
     case 'csvb': return exportCsv('b');
     case 'jxlsx': return exportYearXlsx();
     case 'jdatev': return exportYearDatev();
